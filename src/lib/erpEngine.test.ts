@@ -13,6 +13,8 @@ import {
   syncProductionForeignKeys,
   executePartialPalletContinuation,
   filterWarehouseReceivablePallets,
+  normalizeEnterprisePalletList,
+  DEFAULT_ENTERPRISE_PALLETS,
   type ErpProductMasterRecord,
 } from './erpEngine.ts';
 
@@ -275,5 +277,46 @@ describe('JTRONE6 Lite — ERP Core Engine Tests (Section 13 & 23)', () => {
     assert.equal(warehouseQueueAfterShift2.length, 1);
     assert.equal(warehouseQueueAfterShift2[0].produced_qty, 200);
     assert.equal(warehouseQueueAfterShift2[0].Box_To, 200);
+  });
+
+  it('10. Never assigns generic "Pallet 1" as id/pallet_id/pallet_uid and guarantees strictly unique keys across all pallets', () => {
+    const corruptedInput = [
+      {
+        id: 'Pallet 1',
+        pallet_uid: 'PLT-180720-01',
+        Pallet_No: 'Pallet 1',
+        pallet_no: 'Pallet 1',
+        'Job Number': 180720,
+        produced_qty: 500,
+      },
+      {
+        id: 'Pallet 1',
+        pallet_uid: 'PLT-180657-01',
+        Pallet_No: 'Pallet 1',
+        pallet_no: 'Pallet 1',
+        'Job Number': 180657,
+        produced_qty: 500,
+      },
+      {
+        id: 'Pallet 1',
+        Pallet_No: 'Pallet 1',
+        pallet_no: 'Pallet 1',
+        'Job Number': 180717,
+        produced_qty: 160,
+      },
+      ...DEFAULT_ENTERPRISE_PALLETS,
+    ];
+
+    const normalized = normalizeEnterprisePalletList(corruptedInput);
+    const ids = normalized.map((p) => p.id);
+    const uids = normalized.map((p) => p.pallet_uid);
+    const palletIds = normalized.map((p) => p.pallet_id);
+
+    for (const id of ids) {
+      assert.notEqual(id, 'Pallet 1');
+    }
+    assert.equal(new Set(ids).size, normalized.length);
+    assert.equal(new Set(uids).size, normalized.length);
+    assert.equal(new Set(palletIds).size, normalized.length);
   });
 });

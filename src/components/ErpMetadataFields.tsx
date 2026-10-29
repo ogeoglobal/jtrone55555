@@ -145,10 +145,10 @@ export function useTableMetadata(tableName: string, viewId?: string) {
         platformMeta.app_table_configs
       );
       if (opts.length > 0) {
-        return opts.map((o) => o.value);
+        return Array.from(new Set(opts.map((o) => o.value)));
       }
     }
-    return fallbackOptions;
+    return Array.from(new Set(fallbackOptions));
   };
 
   const getColOptionObjects = (
@@ -363,8 +363,8 @@ export const ErpExtraColumnsFormSection: React.FC<{
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono text-slate-900"
                 >
                   <option value="">-- Select {col.display_label} --</option>
-                  {dropdownOpts.map((o) => (
-                    <option key={o.value} value={o.value}>
+                  {dropdownOpts.map((o, idx) => (
+                    <option key={`${o.value}-${idx}`} value={o.value}>
                       {o.label}
                     </option>
                   ))}

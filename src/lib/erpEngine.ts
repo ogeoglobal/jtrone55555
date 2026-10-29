@@ -61,32 +61,39 @@ export type PalletStatus = 'OPEN_PARTIAL' | 'CLOSED_FULL';
 export type PalletReceiptStatus = 'PENDING' | 'PARTIAL' | 'RECEIVED';
 
 export interface ProductionFgPalletRow {
+  id: string;
   pallet_uid: string;
-  pallet_id?: string;
+  pallet_id: string;
   production_id: string;
   ID?: string;
   job_entry_uid?: string;
   'Job Number': number | string;
   job_no?: number | string;
+  job_number: string;
   Product_ID: number | string;
   'Product Code': string;
-  product_code?: string;
+  product_code: string;
   Brand: string;
-  brand?: string;
+  brand: string;
   Description: string;
-  description?: string;
+  description: string;
+  product_description: string;
   Machine: string;
-  machine?: string;
+  machine: string;
+  machine_no: string;
   Department: string;
-  department?: string;
+  department: string;
+  shift?: 'DAY' | 'NIGHT';
   Pallet_No: string;
-  pallet_no?: string;
+  pallet_no: string;
+  barcode: string;
   Box_From: number;
   box_no_from?: number;
   Box_To: number;
   box_no_to?: number;
+  ctn_range: string;
   Unit: string;
-  unit?: string;
+  unit: string;
   Base_Unit: string;
   Secondary_Unit: string | null;
   Conversion_Factor: number;
@@ -97,18 +104,29 @@ export interface ProductionFgPalletRow {
   produced_base_qty: number;
   received_qty: number;
   variation_qty: number;
-  pallet_status?: PalletStatus;
+  gross_weight_kg?: number;
+  net_weight_kg?: number;
+  pallet_status: PalletStatus;
   receipt_status: PalletReceiptStatus;
   existing_pallet_ref?: string | null;
   is_shift_contribution_only?: boolean;
+  qc_status?: string;
+  target_bin?: string;
   pallet_label: string;
   LABEL?: string;
   Operator: string;
-  operator?: string;
+  operator: string;
+  operator_name: string;
   Timestamp: string;
-  created_at?: string;
+  created_at: string;
+  received_by?: string;
+  received_at?: string;
   idempotency_key?: string;
 }
+
+export type FgOutputPalletRecord = ProductionFgPalletRow;
+export type ResolvedProductIdentity = ErpProductMasterRecord;
+
 
 export interface StockLedgerEntry {
   ledger_uid: string;
@@ -542,19 +560,22 @@ export function aggregateQuantitiesByUnitFamily<T>(
  */
 export function calculatePalletReceiptTransition(params: {
   producedQty: number;
-  previouslyReceivedQty: number;
-  receiptQtyNow: number;
+  previouslyReceivedQty?: number;
+  previousReceivedQty?: number;
+  receiptQtyNow?: number;
+  receiveNowQty?: number;
 }): {
   valid: boolean;
   error?: string;
   newReceivedQty: number;
   remainingQty: number;
   variationQty: number;
+  isMismatch: boolean;
   receiptStatus: 'PENDING' | 'PARTIAL' | 'RECEIVED';
 } {
   const produced = Number(params.producedQty || 0);
-  const prevReceived = Number(params.previouslyReceivedQty || 0);
-  const nowQty = Number(params.receiptQtyNow || 0);
+  const prevReceived = Number(params.previouslyReceivedQty ?? params.previousReceivedQty ?? 0);
+  const nowQty = Number(params.receiptQtyNow ?? params.receiveNowQty ?? 0);
   const currentRemaining = Math.max(0, Number((produced - prevReceived).toFixed(4)));
 
   if (!Number.isFinite(nowQty) || nowQty <= 0) {
@@ -564,6 +585,7 @@ export function calculatePalletReceiptTransition(params: {
       newReceivedQty: prevReceived,
       remainingQty: currentRemaining,
       variationQty: currentRemaining,
+      isMismatch: currentRemaining !== 0,
       receiptStatus: prevReceived > 0 ? 'PARTIAL' : 'PENDING',
     };
   }
@@ -575,6 +597,7 @@ export function calculatePalletReceiptTransition(params: {
       newReceivedQty: prevReceived,
       remainingQty: currentRemaining,
       variationQty: currentRemaining,
+      isMismatch: true,
       receiptStatus: prevReceived > 0 ? 'PARTIAL' : 'PENDING',
     };
   }
@@ -589,6 +612,7 @@ export function calculatePalletReceiptTransition(params: {
     newReceivedQty,
     remainingQty,
     variationQty: remainingQty,
+    isMismatch: remainingQty !== 0,
     receiptStatus,
   };
 }
@@ -878,8 +902,12 @@ export function executePartialPalletContinuation(params: {
 
     const updatedMaster: ProductionFgPalletRow = {
       ...master,
+      id: master.id || master.pallet_id || master.pallet_uid,
+      pallet_id: master.pallet_id || master.pallet_uid || master.id,
+      pallet_uid: master.pallet_uid || master.pallet_id || master.id,
       Box_To: newBoxTo,
       box_no_to: newBoxTo,
+      ctn_range: `${master.Box_From}-${newBoxTo}`,
       produced_qty: newCumulativeQty,
       produced_base_qty: newCumulativeBaseQty,
       entered_qty: newCumulativeQty,
@@ -889,12 +917,15 @@ export function executePartialPalletContinuation(params: {
       LABEL: updatedLabel,
       Operator: `${master.Operator} + ${params.operator}`,
       operator: `${master.Operator} + ${params.operator}`,
+      operator_name: `${master.Operator} + ${params.operator}`,
       Timestamp: ts,
+      created_at: ts,
     };
 
     const contributionUid = `PLT-TOPUP-${Date.now().toString(36).toUpperCase()}`;
     const contributionLabel = `${master.Pallet_No} (Top-Up -> ${refId}) | +${addedQty} ${params.unit} | ${nextPalletStatus}`;
     const shiftContributionRow: ProductionFgPalletRow = {
+      id: contributionUid,
       pallet_uid: contributionUid,
       pallet_id: contributionUid,
       production_id: canonicalProdId,
@@ -902,6 +933,7 @@ export function executePartialPalletContinuation(params: {
       job_entry_uid: canonicalProdId,
       'Job Number': params.jobNo,
       job_no: params.jobNo,
+      job_number: String(params.jobNo),
       Product_ID: params.productId ?? master.Product_ID ?? 1,
       'Product Code': params.productCode,
       product_code: params.productCode,
@@ -909,16 +941,20 @@ export function executePartialPalletContinuation(params: {
       brand: params.brand,
       Description: params.description,
       description: params.description,
+      product_description: params.description,
       Machine: params.machine,
       machine: params.machine,
+      machine_no: params.machine,
       Department: params.department,
       department: params.department,
       Pallet_No: `${master.Pallet_No} (Top-Up)`,
       pallet_no: `${master.Pallet_No} (Top-Up)`,
+      barcode: `${master.barcode || refId}-TOPUP`,
       Box_From: params.boxFrom,
       box_no_from: params.boxFrom,
       Box_To: newBoxTo,
       box_no_to: newBoxTo,
+      ctn_range: `${params.boxFrom}-${newBoxTo}`,
       Unit: params.unit,
       unit: params.unit,
       Base_Unit: baseUnit,
@@ -935,10 +971,13 @@ export function executePartialPalletContinuation(params: {
       receipt_status: 'RECEIVED',
       existing_pallet_ref: refId,
       is_shift_contribution_only: true,
+      qc_status: 'APPROVED',
+      target_bin: master.target_bin || 'G1AA-01',
       pallet_label: contributionLabel,
       LABEL: contributionLabel,
       Operator: params.operator,
       operator: params.operator,
+      operator_name: params.operator,
       Timestamp: ts,
       created_at: ts,
       idempotency_key: idemKey,
@@ -959,7 +998,7 @@ export function executePartialPalletContinuation(params: {
   // CASE B: Starting a brand-new pallet for this Job
   const jobPallets = params.existingPallets.filter(
     (p) =>
-      String(p['Job Number'] ?? p.job_no) === String(params.jobNo) &&
+      String(p['Job Number'] ?? p.job_no ?? p.job_number) === String(params.jobNo) &&
       !p.is_shift_contribution_only
   );
   const nextPalletSeq = jobPallets.length + 1;
@@ -968,6 +1007,7 @@ export function executePartialPalletContinuation(params: {
   const labelStr = `${palletNoStr} | Boxes ${params.boxFrom}-${params.boxTo} | Job #${params.jobNo} | ${params.productCode} | ${addedQty} ${params.unit} | ${params.targetPalletStatus}`;
 
   const freshPallet: ProductionFgPalletRow = {
+    id: palletUid,
     pallet_uid: palletUid,
     pallet_id: palletUid,
     production_id: canonicalProdId,
@@ -975,6 +1015,7 @@ export function executePartialPalletContinuation(params: {
     job_entry_uid: canonicalProdId,
     'Job Number': params.jobNo,
     job_no: params.jobNo,
+    job_number: String(params.jobNo),
     Product_ID: params.productId ?? 1,
     'Product Code': params.productCode,
     product_code: params.productCode,
@@ -982,16 +1023,20 @@ export function executePartialPalletContinuation(params: {
     brand: params.brand,
     Description: params.description,
     description: params.description,
+    product_description: params.description,
     Machine: params.machine,
     machine: params.machine,
+    machine_no: params.machine,
     Department: params.department,
     department: params.department,
     Pallet_No: palletNoStr,
     pallet_no: palletNoStr,
+    barcode: `GFG-BC-${params.jobNo}-${String(nextPalletSeq).padStart(2, '0')}`,
     Box_From: params.boxFrom,
     box_no_from: params.boxFrom,
     Box_To: params.boxTo,
     box_no_to: params.boxTo,
+    ctn_range: `${params.boxFrom}-${params.boxTo}`,
     Unit: params.unit,
     unit: params.unit,
     Base_Unit: baseUnit,
@@ -1008,10 +1053,13 @@ export function executePartialPalletContinuation(params: {
     receipt_status: 'PENDING',
     existing_pallet_ref: null,
     is_shift_contribution_only: false,
+    qc_status: params.targetPalletStatus === 'CLOSED_FULL' ? 'APPROVED' : 'PENDING_QC',
+    target_bin: params.targetPalletStatus === 'CLOSED_FULL' ? 'G1AA-01' : 'STAGE-01',
     pallet_label: labelStr,
     LABEL: labelStr,
     Operator: params.operator,
     operator: params.operator,
+    operator_name: params.operator,
     Timestamp: ts,
     created_at: ts,
     idempotency_key: idemKey,
@@ -1044,5 +1092,339 @@ export function filterWarehouseReceivablePallets(
     );
   });
 }
+
+export const ENTERPRISE_STORAGE_KEY = 'jtrone6_lite_enterprise_records_v2';
+
+/**
+ * Checks whether a candidate ID is actually a generic human pallet label like "Pallet 1",
+ * which is NOT unique across different jobs and must never be used as a primary key (`id`, `pallet_id`, `pallet_uid`).
+ */
+function isGenericPalletLabel(val: unknown): boolean {
+  if (val === undefined || val === null) return true;
+  const s = String(val).trim();
+  if (!s) return true;
+  return /^pallet\s*\d+/i.test(s);
+}
+
+/**
+ * Normalizes any raw pallet object (from Production Entry, Warehouse FG Receipt, or legacy localStorage)
+ * into a unified ProductionFgPalletRow with a guaranteed non-generic primary key (`id` === `pallet_id` === `pallet_uid`).
+ */
+export function normalizeEnterprisePalletRecord(
+  raw: Record<string, any>,
+  index = 0
+): ProductionFgPalletRow {
+  const produced = Number(raw.produced_qty ?? raw.producedQty ?? 0);
+  const received = Number(raw.received_qty ?? raw.receivedQty ?? 0);
+  const variation = Number(
+    raw.variation_qty ?? raw.variationQty ?? Math.max(0, produced - received)
+  );
+  const palletStatus: PalletStatus =
+    raw.pallet_status === 'OPEN_PARTIAL' || raw.palletStatus === 'OPEN_PARTIAL'
+      ? 'OPEN_PARTIAL'
+      : 'CLOSED_FULL';
+  const receiptStatus: PalletReceiptStatus =
+    raw.receipt_status ||
+    raw.receiptStatus ||
+    (received === 0 ? 'PENDING' : received < produced ? 'PARTIAL' : 'RECEIVED');
+
+  const jobNumRaw =
+    raw['Job Number'] ?? raw.job_no ?? raw.job_number ?? raw.jobNumber ?? 2604101;
+  const jobNumStr = String(jobNumRaw).trim() || '2604101';
+
+  // Pick a genuine unique UID (never allow "Pallet 1" to become id / pallet_id / pallet_uid)
+  const rawUidCandidate = [raw.pallet_uid, raw.pallet_id, raw.id].find(
+    (c) => !isGenericPalletLabel(c)
+  );
+  const uniqueId = String(
+    rawUidCandidate || `PLT-${jobNumStr}-${String(index + 1).padStart(2, '0')}`
+  ).trim();
+
+  const palletNo = String(
+    raw.Pallet_No || raw.pallet_no || raw.palletNo || `Pallet ${index + 1}`
+  ).trim();
+  const prodId = String(
+    raw.production_id || raw.productionId || raw.job_entry_uid || raw.ID || uniqueId
+  ).trim();
+  const prodCode = String(
+    raw['Product Code'] || raw.product_code || raw.productCode || 'UNKNOWN'
+  ).trim();
+  const brand = String(raw.Brand || raw.brand || 'HOTPACK').trim();
+  const desc = String(
+    raw.Description ||
+      raw.description ||
+      raw.product_description ||
+      raw.productDescription ||
+      prodCode
+  ).trim();
+  const dept = String(raw.Department || raw.department || 'PAPER BAG').trim();
+  const machine = String(
+    raw.Machine || raw.machine || raw.machine_no || 'PM15210042'
+  ).trim();
+  const operator = String(
+    raw.Operator || raw.operator || raw.operator_name || 'HPD20322'
+  ).trim();
+  const unit = String(raw.Unit || raw.unit || 'CTN').trim();
+  const boxFrom = Number(raw.Box_From ?? raw.box_no_from ?? raw.boxNumberFrom ?? 1) || 1;
+  const boxTo =
+    Number(raw.Box_To ?? raw.box_no_to ?? raw.boxNumberTo ?? (produced > 0 ? produced : 20)) ||
+    20;
+  const ctnRange = String(raw.ctn_range || `${boxFrom}-${boxTo}`);
+  const ts = String(raw.Timestamp || raw.created_at || raw.timestamp || '2026-10-28T08:00:00Z');
+  const labelStr = String(
+    raw.pallet_label ||
+      raw.LABEL ||
+      `${palletNo} | Boxes ${boxFrom}-${boxTo} | Job #${jobNumStr} | ${prodCode} | ${produced} ${unit} | ${palletStatus}`
+  );
+  const barcodeCandidate = raw.barcode && !isGenericPalletLabel(raw.barcode) ? raw.barcode : null;
+  const barcode = String(barcodeCandidate || `GFG-BC-${uniqueId}`);
+
+  return {
+    ...raw,
+    id: uniqueId,
+    pallet_uid: uniqueId,
+    pallet_id: uniqueId,
+    production_id: prodId,
+    ID: prodId,
+    job_entry_uid: prodId,
+    'Job Number': Number(jobNumStr) || jobNumStr,
+    job_no: Number(jobNumStr) || jobNumStr,
+    job_number: jobNumStr,
+    Product_ID: raw.Product_ID ?? 1,
+    'Product Code': prodCode,
+    product_code: prodCode,
+    Brand: brand,
+    brand,
+    Description: desc,
+    description: desc,
+    product_description: desc,
+    Machine: machine,
+    machine,
+    machine_no: machine,
+    Department: dept,
+    department: dept,
+    shift: raw.shift === 'NIGHT' ? 'NIGHT' : 'DAY',
+    Pallet_No: palletNo,
+    pallet_no: palletNo,
+    barcode,
+    Box_From: boxFrom,
+    box_no_from: boxFrom,
+    Box_To: boxTo,
+    box_no_to: boxTo,
+    ctn_range: ctnRange,
+    Unit: unit,
+    unit,
+    Base_Unit: String(raw.Base_Unit || unit),
+    Secondary_Unit: raw.Secondary_Unit ?? 'CTN',
+    Conversion_Factor: Number(raw.Conversion_Factor || 250),
+    produced_qty: produced,
+    produced_base_qty: Number(raw.produced_base_qty ?? produced),
+    received_qty: received,
+    variation_qty: variation,
+    gross_weight_kg: Number(raw.gross_weight_kg ?? raw.grossWeightKg ?? 0),
+    net_weight_kg: Number(raw.net_weight_kg ?? raw.netWeightKg ?? 0),
+    pallet_status: palletStatus,
+    receipt_status: receiptStatus,
+    existing_pallet_ref: raw.existing_pallet_ref ?? raw.existingPalletRef ?? null,
+    is_shift_contribution_only: Boolean(raw.is_shift_contribution_only),
+    qc_status: String(raw.qc_status || (palletStatus === 'CLOSED_FULL' ? 'APPROVED' : 'PENDING_QC')),
+    target_bin: String(raw.target_bin || (palletStatus === 'CLOSED_FULL' ? 'G1AA-01' : 'STAGE-01')),
+    pallet_label: labelStr,
+    LABEL: labelStr,
+    Operator: operator,
+    operator,
+    operator_name: operator,
+    Timestamp: ts,
+    created_at: ts,
+  };
+}
+
+/**
+ * Normalizes and strictly deduplicates an array of pallet records so no two pallets
+ * can ever share the same `id`, `pallet_id`, or `pallet_uid`.
+ */
+export function normalizeEnterprisePalletList(
+  rawList: unknown[]
+): ProductionFgPalletRow[] {
+  const seenUids = new Set<string>();
+  return rawList.map((item, idx) => {
+    const normalized = normalizeEnterprisePalletRecord(
+      (item && typeof item === 'object' ? item : {}) as Record<string, any>,
+      idx
+    );
+    let uid = normalized.id;
+    if (seenUids.has(uid)) {
+      uid = `${uid}-${idx + 1}`;
+    }
+    seenUids.add(uid);
+    return {
+      ...normalized,
+      id: uid,
+      pallet_id: uid,
+      pallet_uid: uid,
+    };
+  });
+}
+
+export const DEFAULT_ENTERPRISE_PALLETS: ProductionFgPalletRow[] = normalizeEnterprisePalletList([
+  {
+    id: 'PLT-2604101-01',
+    pallet_uid: 'PLT-2604101-01',
+    pallet_id: 'PLT-2604101-01',
+    production_id: 'PROD-261028-DAY-101',
+    ID: 'PROD-261028-DAY-101',
+    job_entry_uid: 'PROD-261028-DAY-101',
+    'Job Number': 2604101,
+    job_no: 2604101,
+    job_number: '2604101',
+    Product_ID: 7,
+    'Product Code': 'PB-TWIST-3226',
+    Brand: 'HOTPACK',
+    Description: 'WHITE TWISTED HANDLE CARRIER BAG 32x26x12CM',
+    Machine: 'PM15210042',
+    Department: 'PAPER BAG',
+    Pallet_No: 'Pallet 1',
+    barcode: 'GFG-BC-2604101-01',
+    Box_From: 1,
+    Box_To: 120,
+    Unit: 'CTN',
+    produced_qty: 120,
+    received_qty: 0,
+    variation_qty: 120,
+    pallet_status: 'CLOSED_FULL',
+    receipt_status: 'PENDING',
+    qc_status: 'APPROVED',
+    target_bin: 'G1AA-01',
+    Operator: 'HPD20322',
+    Timestamp: '2026-10-28T10:15:00Z',
+  },
+  {
+    id: 'PLT-180657-01',
+    pallet_uid: 'PLT-180657-01',
+    pallet_id: 'PLT-180657-01',
+    production_id: '43edfb0a',
+    ID: '43edfb0a',
+    job_entry_uid: '43edfb0a',
+    'Job Number': 180657,
+    job_no: 180657,
+    job_number: '180657',
+    Product_ID: 10,
+    'Product Code': 'MC1500L',
+    Brand: 'HOTPACK',
+    Description: 'MIC REC CONT LID 1500ML 1X250PCS',
+    Machine: 'CFJS02',
+    Department: 'ALUMINIUM & CLING FILM',
+    Pallet_No: 'Pallet 1',
+    barcode: 'GFG-BC-180657-01',
+    Box_From: 1,
+    Box_To: 20,
+    Unit: 'CTN',
+    produced_qty: 500,
+    received_qty: 200,
+    variation_qty: 300,
+    pallet_status: 'CLOSED_FULL',
+    receipt_status: 'PARTIAL',
+    qc_status: 'APPROVED',
+    target_bin: 'G1AB-02',
+    Operator: 'HPD20394',
+    Timestamp: '2026-10-21T20:53:04+00:00',
+  },
+  {
+    id: 'PLT-180720-01',
+    pallet_uid: 'PLT-180720-01',
+    pallet_id: 'PLT-180720-01',
+    production_id: '268cb3d0',
+    ID: '268cb3d0',
+    job_entry_uid: '268cb3d0',
+    'Job Number': 180720,
+    job_no: 180720,
+    job_number: '180720',
+    Product_ID: 6,
+    'Product Code': '02PCBWTH301833MAWJAN',
+    Brand: 'MAWJAN',
+    Description: 'SEVEN PB MAWJAN WTH 30X18X33.5CM 250PCS',
+    Machine: 'PM15210042',
+    Department: 'PAPER BAG',
+    Pallet_No: 'Pallet 1',
+    barcode: 'GFG-BC-180720-01',
+    Box_From: 1,
+    Box_To: 2,
+    Unit: 'PCS',
+    produced_qty: 500,
+    received_qty: 500,
+    variation_qty: 0,
+    pallet_status: 'CLOSED_FULL',
+    receipt_status: 'RECEIVED',
+    qc_status: 'APPROVED',
+    target_bin: 'G1AO1002',
+    Operator: 'HPD20322',
+    Timestamp: '2026-10-26T00:14:52+00:00',
+  },
+  {
+    id: 'PLT-180717-PARTIAL-01',
+    pallet_uid: 'PLT-180717-PARTIAL-01',
+    pallet_id: 'PLT-180717-PARTIAL-01',
+    production_id: '3564d8ef',
+    ID: '3564d8ef',
+    job_entry_uid: '3564d8ef',
+    'Job Number': 180717,
+    job_no: 180717,
+    job_number: '180717',
+    Product_ID: 5,
+    'Product Code': '02PCBBTH10513PROSOU',
+    Brand: 'PROSOU',
+    Description: 'PRO SOURCE KFT PB TH 10X5X13-250PCS',
+    Machine: 'PM15210042',
+    Department: 'PAPER BAG',
+    Pallet_No: 'Pallet 1',
+    barcode: 'GFG-BC-180717-01',
+    Box_From: 1,
+    Box_To: 12,
+    Unit: 'PCS',
+    produced_qty: 160,
+    received_qty: 0,
+    variation_qty: 160,
+    pallet_status: 'OPEN_PARTIAL',
+    receipt_status: 'PENDING',
+    qc_status: 'PENDING_QC',
+    target_bin: 'STAGE-01',
+    Operator: 'HPD20322',
+    Timestamp: '2026-10-28T06:30:00+00:00',
+  },
+]);
+
+export function loadEnterprisePallets(): ProductionFgPalletRow[] {
+  try {
+    if (typeof localStorage === 'undefined') return DEFAULT_ENTERPRISE_PALLETS;
+    const raw = localStorage.getItem(ENTERPRISE_STORAGE_KEY);
+    if (!raw) return DEFAULT_ENTERPRISE_PALLETS;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed.pallets) && parsed.pallets.length > 0) {
+      return normalizeEnterprisePalletList(parsed.pallets);
+    }
+    return DEFAULT_ENTERPRISE_PALLETS;
+  } catch {
+    return DEFAULT_ENTERPRISE_PALLETS;
+  }
+}
+
+export function saveEnterprisePallets(pallets: ProductionFgPalletRow[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const raw = localStorage.getItem(ENTERPRISE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const normalized = normalizeEnterprisePalletList(pallets);
+    localStorage.setItem(
+      ENTERPRISE_STORAGE_KEY,
+      JSON.stringify({ ...parsed, pallets: normalized })
+    );
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('jtrone6-enterprise-records-updated'));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 
 

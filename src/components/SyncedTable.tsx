@@ -924,7 +924,7 @@ export const SyncedTable: React.FC<SyncedTableProps> = ({
                 const pkVal = extractPrimaryKeyValue(row, tableEntry.primaryKey);
                 const key = rowKey ? rowKey(row, idx) : pkVal || String(idx);
                 return (
-                  <tr key={key} className="hover:bg-slate-50/80 transition-colors">
+                  <tr key={`${key}__${idx}`} className="hover:bg-slate-50/80 transition-colors">
                     {columns.map((col) => {
                       const val = resolveCellValue(row, col);
                       const lowerKey = col.key.toLowerCase();

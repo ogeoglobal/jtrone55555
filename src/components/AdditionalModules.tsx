@@ -16,6 +16,8 @@ import {
   calculatePalletReceiptTransition,
   classifyWarehouseBin,
   filterWarehouseReceivablePallets,
+  loadEnterprisePallets,
+  saveEnterprisePallets,
   type FgOutputPalletRecord,
 } from '../lib/erpEngine';
 import { ScannerInput } from './ScannerInput';
@@ -26,186 +28,6 @@ import {
   ErpModuleHeaderConfigButton,
   ErpExtraColumnsFormSection,
 } from './ErpMetadataFields';
-
-const ENTERPRISE_STORAGE_KEY = 'jtrone6_lite_enterprise_records_v1';
-
-const DEFAULT_WAREHOUSE_PALLETS: FgOutputPalletRecord[] = [
-  {
-    id: 'PLT-2610-001',
-    production_id: 'PROD-261028-DAY-101',
-    job_entry_uid: 'PROD-261028-DAY-101',
-    job_number: '2604101',
-    pallet_no: 'PLT-2610-001',
-    barcode: 'GFG-BC-2604101-01',
-    product_code: 'PB-TWIST-3226',
-    product_description: 'WHITE TWISTED HANDLE CARRIER BAG 32x26x12CM',
-    brand: 'HOTPACK',
-    department: 'PAPER BAG',
-    machine_no: 'MC-PB-01 (GARANT TRIUMPH)',
-    shift: 'DAY',
-    operator_name: 'RAMESH K',
-    produced_qty: 120,
-    received_qty: 0,
-    variation_qty: 120,
-    unit: 'CTN',
-    ctn_range: '1-120',
-    gross_weight_kg: 1128,
-    net_weight_kg: 1080,
-    pallet_status: 'CLOSED_FULL',
-    existing_pallet_ref: null,
-    receipt_status: 'PENDING',
-    qc_status: 'APPROVED',
-    target_bin: 'G1AA-01',
-    created_at: '2026-10-28T10:15:00Z',
-  },
-  {
-    id: 'PLT-2610-002',
-    production_id: 'PROD-261028-DAY-102',
-    job_entry_uid: 'PROD-261028-DAY-102',
-    job_number: '2604102',
-    pallet_no: 'PLT-2610-002',
-    barcode: 'GFG-BC-2604102-01',
-    product_code: 'PB-SOS-1215',
-    product_description: 'HOTPACK SOS KRAFT PAPER BAG #12 (250 PCS/CTN)',
-    brand: 'HOTPACK',
-    department: 'PAPER BAG',
-    machine_no: 'MC-PB-02 (NEWLONG)',
-    shift: 'DAY',
-    operator_name: 'SURESH M',
-    produced_qty: 85,
-    received_qty: 40,
-    variation_qty: 45,
-    unit: 'CTN',
-    ctn_range: '1-85',
-    gross_weight_kg: 765,
-    net_weight_kg: 722.5,
-    pallet_status: 'CLOSED_FULL',
-    existing_pallet_ref: null,
-    receipt_status: 'PARTIAL',
-    qc_status: 'APPROVED',
-    target_bin: 'G1AB-02',
-    created_at: '2026-10-28T14:40:00Z',
-  },
-  {
-    id: 'PLT-2610-003',
-    production_id: 'PROD-261028-NIGHT-103',
-    job_entry_uid: 'PROD-261028-NIGHT-103',
-    job_number: '2604105',
-    pallet_no: 'PLT-2610-003',
-    barcode: 'GFG-BC-2604105-01',
-    product_code: 'ALU-FOIL-4511',
-    product_description: 'HEAVY DUTY CATERING ALUMINIUM FOIL 45CM x 1KG',
-    brand: 'HOTPACK',
-    department: 'ALUMINIUM & CLING FILM',
-    machine_no: 'PM15250013 - ALUMINUM FOIL REWINDER - (SE-JE45) M/C 86',
-    shift: 'NIGHT',
-    operator_name: 'ANWAR P',
-    produced_qty: 30,
-    received_qty: 0,
-    variation_qty: 30,
-    unit: 'CTN',
-    ctn_range: '1-30',
-    gross_weight_kg: 210,
-    net_weight_kg: 195,
-    pallet_status: 'OPEN_PARTIAL',
-    existing_pallet_ref: null,
-    receipt_status: 'PENDING',
-    qc_status: 'PENDING_QC',
-    target_bin: 'STAGE-01',
-    created_at: '2026-10-28T16:20:00Z',
-  },
-];
-
-function normalizePalletRecord(raw: any): FgOutputPalletRecord {
-  const produced = Number(raw.produced_qty ?? raw.producedQty ?? 0);
-  const received = Number(raw.received_qty ?? raw.receivedQty ?? 0);
-  const variation = Number(raw.variation_qty ?? raw.variationQty ?? produced - received);
-  const palletStatus =
-    raw.pallet_status === 'OPEN_PARTIAL' || raw.palletStatus === 'OPEN_PARTIAL'
-      ? 'OPEN_PARTIAL'
-      : 'CLOSED_FULL';
-  const receiptStatus =
-    raw.receipt_status || raw.receiptStatus || (received === 0 ? 'PENDING' : received < produced ? 'PARTIAL' : 'RECEIVED');
-  const id = String(raw.id || raw.pallet_no || raw.palletNo || `PLT-${Date.now()}`);
-  const palletNo = String(raw.pallet_no || raw.palletNo || id);
-  return {
-    ...raw,
-    id,
-    production_id: String(raw.production_id || raw.productionId || raw.job_entry_uid || id),
-    job_entry_uid: String(raw.job_entry_uid || raw.production_id || raw.productionId || id),
-    job_number: String(raw.job_number ?? raw.jobNumber ?? '2604101'),
-    pallet_no: palletNo,
-    barcode: String(raw.barcode || palletNo),
-    product_code: String(raw.product_code || raw.productCode || 'UNKNOWN'),
-    product_description: String(raw.product_description || raw.productDescription || ''),
-    brand: String(raw.brand || 'HOTPACK'),
-    department: String(raw.department || 'PAPER BAG'),
-    machine_no: String(raw.machine_no || raw.machine || 'MC-01'),
-    shift: raw.shift === 'NIGHT' ? 'NIGHT' : 'DAY',
-    operator_name: String(raw.operator_name || raw.operator || 'OPERATOR'),
-    produced_qty: produced,
-    received_qty: received,
-    variation_qty: variation,
-    unit: String(raw.unit || 'CTN'),
-    ctn_range: String(
-      raw.ctn_range ||
-        (raw.boxNumberFrom && raw.boxNumberTo
-          ? `${raw.boxNumberFrom}-${raw.boxNumberTo}`
-          : `1-${produced}`)
-    ),
-    gross_weight_kg: Number(raw.gross_weight_kg ?? raw.grossWeightKg ?? 0),
-    net_weight_kg: Number(raw.net_weight_kg ?? raw.netWeightKg ?? 0),
-    pallet_status: palletStatus,
-    existing_pallet_ref: raw.existing_pallet_ref ?? raw.existingPalletRef ?? null,
-    receipt_status: receiptStatus,
-    qc_status: raw.qc_status || 'APPROVED',
-    target_bin: String(raw.target_bin || 'G1AA-01'),
-    created_at: String(raw.created_at || raw.timestamp || new Date().toISOString()),
-  };
-}
-
-function loadEnterprisePallets(): FgOutputPalletRecord[] {
-  try {
-    const raw = localStorage.getItem(ENTERPRISE_STORAGE_KEY);
-    if (!raw) return DEFAULT_WAREHOUSE_PALLETS;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed.pallets) && parsed.pallets.length > 0) {
-      return parsed.pallets.map(normalizePalletRecord);
-    }
-    return DEFAULT_WAREHOUSE_PALLETS;
-  } catch {
-    return DEFAULT_WAREHOUSE_PALLETS;
-  }
-}
-
-function saveEnterprisePallets(pallets: FgOutputPalletRecord[]) {
-  try {
-    const raw = localStorage.getItem(ENTERPRISE_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    const dualFormatted = pallets.map((p) => ({
-      ...p,
-      productionId: p.production_id,
-      jobNumber: Number(p.job_number) || 0,
-      palletNo: p.pallet_no,
-      productCode: p.product_code,
-      productDescription: p.product_description,
-      producedQty: p.produced_qty,
-      receivedQty: p.received_qty,
-      variationQty: p.variation_qty,
-      palletStatus: p.pallet_status,
-      existingPalletRef: p.existing_pallet_ref,
-      receiptStatus: p.receipt_status,
-      timestamp: p.created_at,
-    }));
-    localStorage.setItem(
-      ENTERPRISE_STORAGE_KEY,
-      JSON.stringify({ ...parsed, pallets: dualFormatted })
-    );
-    window.dispatchEvent(new CustomEvent('jtrone6-enterprise-records-updated'));
-  } catch {
-    // ignore storage errors
-  }
-}
 
 const KNOWN_JOB_RECEIPT_COLS = [
   'ID',
@@ -512,11 +334,11 @@ export const FgReceiptModule: React.FC = () => {
                 className="w-full px-3 py-2 text-xs bg-white border border-emerald-300 rounded-lg font-mono font-bold text-slate-900"
               >
                 <option value="">-- Choose CLOSED_FULL Pallet from Production --</option>
-                {receivablePallets.map((p) => {
+                {receivablePallets.map((p, idx) => {
                   const rem = Math.max(0, p.produced_qty - p.received_qty);
                   return (
-                    <option key={p.id} value={p.id}>
-                      {p.pallet_no} • Job #{p.job_number} • {p.product_code} • Rem: {rem}/{p.produced_qty} {p.unit} [{p.pallet_status}]
+                    <option key={`${p.id}-${idx}`} value={p.id}>
+                      {p.pallet_no} ({p.id}) • Job #{p.job_number} • {p.product_code} • Rem: {rem}/{p.produced_qty} {p.unit} [{p.pallet_status}]
                     </option>
                   );
                 })}
@@ -852,11 +674,11 @@ export const FgReceiptModule: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {receivablePallets.map((p) => {
+                    {receivablePallets.map((p, idx) => {
                       const rem = Math.max(0, p.produced_qty - p.received_qty);
                       return (
                         <tr
-                          key={p.id}
+                          key={`${p.id}-${idx}`}
                           onClick={() => handleSelectClosedPallet(p)}
                           className={`hover:bg-emerald-50/40 cursor-pointer ${
                             selectedPalletId === p.id ? 'bg-emerald-50/70' : ''

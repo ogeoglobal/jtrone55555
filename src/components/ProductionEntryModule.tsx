@@ -29,6 +29,8 @@ import { useColumnContextMenu } from './GlobalColumnContextMenu';
 import { ErpExtraColumnsFormSection } from './ErpMetadataFields';
 import {
   executePartialPalletContinuation,
+  loadEnterprisePallets,
+  saveEnterprisePallets,
   syncProductionForeignKeys,
   type PalletStatus,
   type ProductionFgPalletRow,
@@ -61,7 +63,6 @@ const KNOWN_PROD_ENTRY_COLS = [
 ];
 
 const SHOPFLOOR_SESSION_KEY = 'jtrone6_shopfloor_session_v2';
-const ENTERPRISE_STORAGE_KEY = 'jtrone6_lite_enterprise_records_v1';
 
 interface DraftRmRoll {
   consumption_uid: string;
@@ -122,164 +123,6 @@ function inferJobDepartment(job: JobFalReportRow): string {
     return 'INJECTION';
   }
   return 'PAPER BAG';
-}
-
-function loadEnterprisePallets(): ProductionFgPalletRow[] {
-  try {
-    const raw = localStorage.getItem(ENTERPRISE_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.pallets)) {
-        return parsed.pallets.map((p: ProductionFgPalletRow) => ({
-          ...p,
-          pallet_id: p.pallet_id || p.pallet_uid,
-          pallet_status: p.pallet_status || 'CLOSED_FULL',
-        }));
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return [
-    {
-      pallet_uid: 'PLT-180720-01',
-      pallet_id: 'PLT-180720-01',
-      production_id: '268cb3d0',
-      ID: '268cb3d0',
-      job_entry_uid: '268cb3d0',
-      'Job Number': 180720,
-      job_no: 180720,
-      Product_ID: 6,
-      'Product Code': '02PCBWTH301833MAWJAN',
-      product_code: '02PCBWTH301833MAWJAN',
-      Brand: 'MAWJAN',
-      brand: 'MAWJAN',
-      Description: 'SEVEN PB MAWJAN WTH 30X18X33.5CM 250PCS',
-      description: 'SEVEN PB MAWJAN WTH 30X18X33.5CM 250PCS',
-      Machine: 'PM15210042',
-      machine: 'PM15210042',
-      Department: 'PAPER BAG',
-      department: 'PAPER BAG',
-      Pallet_No: 'Pallet 1',
-      pallet_no: 'Pallet 1',
-      Box_From: 1,
-      box_no_from: 1,
-      Box_To: 2,
-      box_no_to: 2,
-      Unit: 'PCS',
-      unit: 'PCS',
-      Base_Unit: 'PCS',
-      Secondary_Unit: 'CTN',
-      Conversion_Factor: 250,
-      produced_qty: 500,
-      produced_base_qty: 500,
-      received_qty: 500,
-      variation_qty: 0,
-      pallet_status: 'CLOSED_FULL',
-      receipt_status: 'RECEIVED',
-      pallet_label: 'Pallet 1 | Boxes 1-2 | Job #180720 | 02PCBWTH301833MAWJAN | 500 PCS | CLOSED_FULL',
-      LABEL: 'Pallet 1 | Boxes 1-2 | Job #180720 | 02PCBWTH301833MAWJAN | 500 PCS | CLOSED_FULL',
-      Operator: 'HPD20322',
-      operator: 'HPD20322',
-      Timestamp: '2026-10-26T00:14:52+00:00',
-    },
-    {
-      pallet_uid: 'PLT-180657-01',
-      pallet_id: 'PLT-180657-01',
-      production_id: '43edfb0a',
-      ID: '43edfb0a',
-      job_entry_uid: '43edfb0a',
-      'Job Number': 180657,
-      job_no: 180657,
-      Product_ID: 10,
-      'Product Code': 'MC1500L',
-      product_code: 'MC1500L',
-      Brand: 'HOTPACK',
-      brand: 'HOTPACK',
-      Description: 'MIC REC CONT LID 1500ML 1X250PCS',
-      description: 'MIC REC CONT LID 1500ML 1X250PCS',
-      Machine: 'CFJS02',
-      machine: 'CFJS02',
-      Department: 'ALUMINIUM & CLING FILM',
-      department: 'ALUMINIUM & CLING FILM',
-      Pallet_No: 'Pallet 1',
-      pallet_no: 'Pallet 1',
-      Box_From: 1,
-      box_no_from: 1,
-      Box_To: 20,
-      box_no_to: 20,
-      Unit: 'CTN',
-      unit: 'CTN',
-      Base_Unit: 'PCS',
-      Secondary_Unit: 'CTN',
-      Conversion_Factor: 250,
-      produced_qty: 500,
-      produced_base_qty: 125000,
-      received_qty: 200,
-      variation_qty: 300,
-      pallet_status: 'CLOSED_FULL',
-      receipt_status: 'PARTIAL',
-      pallet_label: 'Pallet 1 | Boxes 1-20 | Job #180657 | MC1500L | 500 CTN | CLOSED_FULL',
-      LABEL: 'Pallet 1 | Boxes 1-20 | Job #180657 | MC1500L | 500 CTN | CLOSED_FULL',
-      Operator: 'HPD20394',
-      operator: 'HPD20394',
-      Timestamp: '2026-10-21T20:53:04+00:00',
-    },
-    {
-      pallet_uid: 'PLT-180717-PARTIAL-01',
-      pallet_id: 'PLT-180717-PARTIAL-01',
-      production_id: '3564d8ef',
-      ID: '3564d8ef',
-      job_entry_uid: '3564d8ef',
-      'Job Number': 180717,
-      job_no: 180717,
-      Product_ID: 5,
-      'Product Code': '02PCBBTH10513PROSOU',
-      product_code: '02PCBBTH10513PROSOU',
-      Brand: 'PROSOU',
-      brand: 'PROSOU',
-      Description: 'PRO SOURCE KFT PB TH 10X5X13-250PCS',
-      description: 'PRO SOURCE KFT PB TH 10X5X13-250PCS',
-      Machine: 'PM15210042',
-      machine: 'PM15210042',
-      Department: 'PAPER BAG',
-      department: 'PAPER BAG',
-      Pallet_No: 'Pallet 1',
-      pallet_no: 'Pallet 1',
-      Box_From: 1,
-      box_no_from: 1,
-      Box_To: 12,
-      box_no_to: 12,
-      Unit: 'PCS',
-      unit: 'PCS',
-      Base_Unit: 'PCS',
-      Secondary_Unit: 'CTN',
-      Conversion_Factor: 250,
-      produced_qty: 160,
-      produced_base_qty: 160,
-      received_qty: 0,
-      variation_qty: 160,
-      pallet_status: 'OPEN_PARTIAL',
-      receipt_status: 'PENDING',
-      pallet_label: 'Pallet 1 | Boxes 1-12 | Job #180717 | 02PCBBTH10513PROSOU | 160 PCS | OPEN_PARTIAL',
-      LABEL: 'Pallet 1 | Boxes 1-12 | Job #180717 | 02PCBBTH10513PROSOU | 160 PCS | OPEN_PARTIAL',
-      Operator: 'HPD20322',
-      operator: 'HPD20322',
-      Timestamp: '2026-10-28T06:30:00+00:00',
-    },
-  ];
-}
-
-function saveEnterprisePallets(nextPallets: ProductionFgPalletRow[]) {
-  try {
-    const raw = localStorage.getItem(ENTERPRISE_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    parsed.pallets = nextPallets;
-    localStorage.setItem(ENTERPRISE_STORAGE_KEY, JSON.stringify(parsed));
-    window.dispatchEvent(new CustomEvent('jtrone6-enterprise-records-updated'));
-  } catch {
-    // ignore
-  }
 }
 
 export const ProductionEntryModule: React.FC<{
@@ -1453,9 +1296,9 @@ export const ProductionEntryModule: React.FC<{
                           className="w-full px-2.5 py-1.5 text-xs bg-white border border-amber-400 rounded font-mono font-semibold text-slate-900"
                         >
                           <option value="">-- Choose OPEN_PARTIAL Pallet --</option>
-                          {openPartialPalletsForJob.map((op) => (
+                          {openPartialPalletsForJob.map((op, idx) => (
                             <option
-                              key={op.pallet_id || op.pallet_uid}
+                              key={`${op.pallet_id || op.pallet_uid}-${idx}`}
                               value={op.pallet_id || op.pallet_uid}
                             >
                               {op.Pallet_No} ({op.pallet_id || op.pallet_uid}) — Job #
@@ -1857,12 +1700,12 @@ export const ProductionEntryModule: React.FC<{
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {allPallets.map((plt) => {
+                    {allPallets.map((plt, idx) => {
                       const pStatus = plt.pallet_status || 'CLOSED_FULL';
                       const isPartial = pStatus === 'OPEN_PARTIAL';
                       return (
                         <tr
-                          key={plt.pallet_id || plt.pallet_uid}
+                          key={`${plt.pallet_id || plt.pallet_uid}-${idx}`}
                           className={
                             plt.is_shift_contribution_only
                               ? 'bg-slate-50/70 text-slate-500'

@@ -32,8 +32,11 @@ import {
   calculateStockAndBinAging,
   classifyWarehouseBin,
   DEFAULT_AGING_THRESHOLDS,
+  DEFAULT_ENTERPRISE_PALLETS,
+  ENTERPRISE_STORAGE_KEY,
   formatDualUnitBalance,
   normalizeBinCode,
+  normalizeEnterprisePalletList,
   normalizeUnitFamily,
   type AgingThresholds,
   type ErpProductMasterRecord,
@@ -140,12 +143,16 @@ export interface QualityInspectionRecord {
   timestamp: string;
 }
 
-const ENTERPRISE_STORAGE_KEY = 'jtrone6_lite_enterprise_records_v1';
-
 function loadEnterpriseRecords() {
   try {
     const raw = localStorage.getItem(ENTERPRISE_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.pallets)) {
+        parsed.pallets = normalizeEnterprisePalletList(parsed.pallets);
+      }
+      return parsed;
+    }
   } catch {
     // ignore
   }
@@ -291,60 +298,7 @@ function getDefaultEnterpriseRecords() {
         status: 'IN_PRODUCTION',
       },
     ] as SalesOrderRecord[],
-    pallets: [
-      {
-        pallet_uid: 'PLT-180720-01',
-        production_id: '268cb3d0',
-        'Job Number': 180720,
-        Product_ID: 6,
-        'Product Code': '02PCBWTH301833MAWJAN',
-        Brand: 'MAWJAN',
-        Description: 'SEVEN PB MAWJAN WTH 30X18X33.5CM 250PCS',
-        Machine: 'STCRDT02',
-        Department: 'STRAW',
-        Pallet_No: 'PLT-01',
-        Box_From: 1,
-        Box_To: 2,
-        Unit: 'PCS',
-        Base_Unit: 'PCS',
-        Secondary_Unit: 'CTN',
-        Conversion_Factor: 250,
-        produced_qty: 500,
-        produced_base_qty: 500,
-        received_qty: 500,
-        variation_qty: 0,
-        receipt_status: 'RECEIVED',
-        pallet_label: 'PLT-01 | Boxes 1-2 | Job #180720 | 02PCBWTH301833MAWJAN | Rem: 0 PCS | RECEIVED',
-        Operator: 'HPUQ0046',
-        Timestamp: '2026-10-26T00:14:52+00:00',
-      },
-      {
-        pallet_uid: 'PLT-180657-01',
-        production_id: '43edfb0a',
-        'Job Number': 180657,
-        Product_ID: 10,
-        'Product Code': 'MC1500L',
-        Brand: 'HOTPACK',
-        Description: 'MIC REC CONT LID 1500ML 1X250PCS',
-        Machine: 'CFJS02',
-        Department: 'ALUMINIUM & CLING FILM',
-        Pallet_No: 'PLT-MC-01',
-        Box_From: 1,
-        Box_To: 20,
-        Unit: 'CTN',
-        Base_Unit: 'PCS',
-        Secondary_Unit: 'CTN',
-        Conversion_Factor: 250,
-        produced_qty: 500,
-        produced_base_qty: 125000,
-        received_qty: 200,
-        variation_qty: 300,
-        receipt_status: 'PARTIAL',
-        pallet_label: 'PLT-MC-01 | Boxes 1-20 | Job #180657 | MC1500L | Rem: 300 CTN | PARTIAL',
-        Operator: 'HPD20394',
-        Timestamp: '2026-10-21T20:53:04+00:00',
-      },
-    ] as ProductionFgPalletRow[],
+    pallets: DEFAULT_ENTERPRISE_PALLETS,
     inspections: [
       {
         inspectionId: 'QI-901',
