@@ -1,0 +1,1303 @@
+# JTRONE6 LITE — MASTER ERP REDESIGN, MANUFACTURING WORKFLOW, ANALYTICS & PERFORMANCE PROMPT
+
+## 1. Your Role and Main Objective
+
+Act as a senior ERP architect, manufacturing systems consultant, PostgreSQL/Supabase engineer, frontend performance engineer, UI/UX designer, and data analyst.
+
+I am upgrading my existing JTRONE6 Lite manufacturing ERP application. It already has a codebase and a Supabase database. I do not want a disconnected demo, a static dashboard, or a completely unrelated application.
+
+**Your mission is to transform the existing application into a complete, interconnected, high-performance manufacturing ERP.**
+
+The application must support production, warehouse, inventory, general operations, quality, quotations, mockups, sales orders, job orders, production specifications, material consumption, dispatch, order tracking, reporting, and configurable access control.
+
+### Non-negotiable priorities
+
+1. Replace the ugly, cluttered interface with a premium, minimal, professional ERP design.
+2. Preserve existing database records, relationships, and working functionality.
+3. Build complete workflows with real database operations, not simulated buttons or placeholder data.
+4. Make all reports and dashboards use real Supabase data.
+5. Keep stock balances, production quantities, material consumption, and order statuses consistent across modules.
+6. Make the application extremely responsive through optimized database queries, efficient state management, and targeted realtime updates.
+7. Give authorized administrators control over modules, users, permissions, dropdowns, formulas, parameters, and configurable entry fields.
+8. Build in phases, test each phase, and never sacrifice data integrity for speed.
+
+Do not blindly rebuild everything from scratch. First inspect the existing repository, application structure, database schema, authentication setup, and current business logic.
+
+---
+
+## 2. Mandatory First Step: Audit the Existing Application
+
+Before editing code:
+
+- Inspect the complete frontend and backend architecture.
+- Inspect the existing Supabase tables, columns, primary keys, foreign keys, indexes, views, triggers, functions, RLS policies, and storage buckets.
+- Identify existing production, warehouse, inventory, product master, job order, and stock transaction logic.
+- Identify broken screens, duplicate logic, slow queries, missing relationships, and inconsistent calculations.
+- Identify which existing components can be improved instead of replaced.
+- Map the existing database to the new functional requirements.
+- Produce a short implementation plan showing existing components, missing components, required migrations, risks, and dependencies.
+
+Use the existing database wherever possible. If a required table already exists, extend it safely instead of creating a duplicate.
+
+Never invent existing table names or assume columns exist. Verify them against the actual database.
+
+Do not delete, truncate, or overwrite existing records. Use reversible migrations, backups, and compatibility checks. Never run destructive database changes without explaining the impact and obtaining approval.
+
+---
+
+## 3. Complete UI/UX Redesign — Highest Priority
+
+The current interface looks ugly. Redesign the entire application so it feels like a premium industrial ERP, not a generic AI-generated admin template.
+
+### Visual design
+
+- Clean white and light-grey surfaces.
+- Restrained professional blue accents.
+- Dark, readable typography.
+- Thin borders, subtle shadows, consistent spacing, and carefully aligned elements.
+- Compact tables that can display substantial operational information without looking crowded.
+- Small, consistent icons.
+- Consistent form controls, buttons, menus, filters, cards, and status indicators.
+- Professional charts with clear legends and tooltips.
+- Responsive layouts for desktop, tablet, industrial terminals, and mobile operator screens.
+
+### Avoid
+
+- Oversized headings and dashboard cards.
+- Excessive colors, gradients, animations, and shadows.
+- Huge blank spaces.
+- Excessive explanatory text.
+- Repeated information and unnecessary icons.
+- Overly wide tables and oversized forms.
+- Decorative widgets that do not provide useful operational information.
+- Generic dashboard templates that do not reflect manufacturing operations.
+
+### Navigation
+
+Organize the sidebar into collapsible sections:
+
+**Overview**
+- Executive Dashboard
+- Production Analytics
+- Warehouse Analytics
+- Inventory Analytics
+- Dispatch Analytics
+- Quality Analytics
+- Order Tracking
+
+**Commercial**
+- Quotation Entry
+- Mockup Requests
+- Sales Orders
+- Job Orders
+- Production Specifications
+
+**Production**
+- Production Entry
+- Running Jobs
+- Machine Monitoring
+- Material Consumption
+- Production Output
+- Shift Management
+
+**Warehouse**
+- Goods Receipt
+- Bin and Rack Management
+- Bin Transfers
+- Material Issue
+- FG Receipt
+- Pallet Management
+- Dispatch and Loading
+- Aging Stock
+
+**Inventory**
+- Product Master
+- Stock Ledger
+- Batch and Lot Tracking
+- Stock Balance
+- Stock Adjustments
+- Stock Movement History
+
+**Quality**
+- Quality Inspections
+- Incoming Inspection
+- In-Process Inspection
+- Finished Goods Inspection
+- Non-Conformance
+- Corrective Actions
+
+**General**
+- Employee Master
+- Machine Master
+- Department Master
+- Customer Master
+- Supplier Master
+- Production Specification Entry
+
+**Administration**
+- User Management
+- Roles and Permissions
+- Module Activation
+- Entry Configuration
+- Dropdown and Parameter Setup
+- Report Access
+- System Settings
+- Audit History
+
+The sidebar must only display modules the signed-in user is authorized to access. Administrators must be able to configure which modules are enabled for the company.
+
+Build a reusable design system so that every screen follows the same visual standards.
+
+---
+
+## 4. Authentication and Administrator Setup
+
+Implement proper authentication and user management.
+
+### Initial administrator bootstrap
+
+Create the initial administrator account using the following requested bootstrap credentials:
+
+- Username: `sayooj`
+- Initial password: `Password123!`
+
+Security requirements:
+
+- Create the account through a secure server-side bootstrap or administrative setup process.
+- Never hardcode the password in frontend source code, a public configuration file, or a client-side database query.
+- Store only a secure password hash through the supported authentication mechanism.
+- Require a password change on first login.
+- Do not create a publicly accessible endpoint that can repeatedly reset the administrator password.
+- Use server-side authorization and Supabase RLS to protect sensitive data.
+- Do not expose service-role keys or administrative secrets in the browser.
+
+If the existing app uses Supabase Auth, integrate with it rather than creating an insecure, separate password system. If usernames are required but authentication uses email, implement a secure username-to-account mapping.
+
+### User management
+
+Administrators should be able to:
+
+- Create, edit, deactivate, and reactivate users.
+- Assign usernames, display names, departments, employee IDs, and company/branch access.
+- Assign one or more roles.
+- Reset passwords through a secure flow.
+- Control which modules users can open.
+- Control which records and branches users can access.
+- Review user activity and audit history.
+- Prevent disabled users from continuing to access protected functionality.
+
+Provide sensible initial roles such as Platform Owner, Administrator, Production Supervisor, Operator, Warehouse User, Inventory User, Sales User, Quality User, and Report Viewer. Allow administrators to create custom roles.
+
+---
+
+## 5. Configurable Modules and Fine-Grained Permissions
+
+Build an Administration module that controls the entire application.
+
+### Module activation
+
+Administrators can independently enable or disable:
+
+- Production
+- Warehouse
+- General
+- Inventory
+- Quality
+- Quotations
+- Mockup Requests
+- Sales Orders
+- Job Orders
+- Production Specifications
+- Order Tracking
+- Reports and Analytics
+- Dispatch
+- Any future module added to the application
+
+Disabling a module should hide it from unauthorized users and prevent access through direct URLs and APIs. Do not delete its data. If other enabled modules depend on it, show a dependency warning before allowing it to be disabled.
+
+### Permissions
+
+Support the following permissions independently for every user or role and every module or relevant action:
+
+- View
+- Add
+- Edit
+- Delete
+- Print
+- Export
+- Approve
+- Configure
+- View Reports
+- View Cost/Price
+- Manage Attachments
+- View Audit History
+
+Permissions must be enforced on the backend, not only by hiding buttons.
+
+For example, a user with View permission but no Edit permission must not be able to modify records through a direct API call.
+
+Allow field-level permissions where necessary, including price visibility, sensitive commercial information, and administrative parameters.
+
+Use secure company and branch isolation. A user must never see another company's records unless explicitly authorized.
+
+---
+
+## 6. Configurable Entry Forms and System Parameters
+
+Administrators and specifically authorized users must be able to configure entry forms without requiring code changes for every small adjustment.
+
+Provide configurable settings for:
+
+- Dropdown values.
+- Departments, machines, shifts, and production statuses.
+- Product categories and product groups.
+- Units of measurement and conversion factors.
+- Document numbering sequences and prefixes.
+- Required and optional fields.
+- Field visibility and editability.
+- Default values.
+- Validation rules.
+- Entry-specific parameters.
+- Approval requirements.
+- Allowed status transitions.
+- Module-specific settings.
+
+Allow authorized users to choose which fields appear on a form, their order, labels, default values, and validation rules where technically safe.
+
+Use metadata-driven configuration with stable field identifiers and versioned changes. Do not implement arbitrary, unrestricted SQL execution or unsafe JavaScript formulas in an admin screen.
+
+Changes to configuration must be audited, validated, and safely applied without breaking existing records.
+
+---
+
+## 7. Power BI-Style Analytics and Reporting
+
+Build a professional analytics environment inspired by Power BI. Reports must be interactive, filterable, drillable, exportable when authorized, and backed by actual Supabase data.
+
+Do not create static charts or fake KPIs.
+
+### Global report filters
+
+Where relevant, support:
+
+- Date range and shift.
+- Company and branch.
+- Department.
+- Machine.
+- Employee/operator.
+- Product code.
+- Product description.
+- Product group/category.
+- Job order.
+- Sales order.
+- Customer.
+- Batch/lot.
+- Warehouse, rack, and bin.
+- Vehicle and delivery location.
+- Status.
+- Unit of measurement.
+
+Filters should work together. Changing a filter must update the associated charts, totals, and detail tables consistently.
+
+Include drill-down from a KPI or chart into the underlying transaction records. Authorized users should be able to save commonly used filter combinations or report views if practical.
+
+### A. Production Analytics
+
+Provide:
+
+1. Machine-wise production.
+2. Employee-wise production.
+3. Department-wise production.
+4. Product-wise production.
+5. Job-order-wise production.
+6. Shift-wise production.
+7. Production by date, week, month, and year.
+8. Machine utilization and running hours.
+9. Planned versus actual output, if planning data exists.
+10. Downtime and efficiency, when the required data is available.
+11. Rejected quantity, scrap, and wastage.
+12. Material consumption associated with production.
+13. Production completion and pending jobs.
+14. Operator and machine productivity comparisons.
+
+Each chart must allow users to select filters and drill down into the relevant production entries.
+
+### CRITICAL: Never add incompatible units together
+
+Production quantities must not be incorrectly summed across incompatible units.
+
+For example, do not combine 10,000 PCS, 500 KG, and 200 MAN into one production total.
+
+Implement unit normalization:
+
+- Treat `PCS` and `NOS` as equivalent count units for reporting, while preserving the original stored unit and transaction history.
+- Normalize their reporting category to a common count unit.
+- Group genuinely different measurement categories separately, such as count, weight, length, area, volume, and time.
+- Show a separate chart series, bar, KPI, or report section for each incompatible unit category.
+- Only convert different units when a valid, configured conversion exists for the same product or an explicitly defined measurement family.
+- Do not use arbitrary conversion factors to combine unrelated products.
+
+A dashboard may show separate totals such as:
+
+- Production: 25,000 PCS/NOS
+- Production: 1,250 KG
+- Production: 800 MTR
+
+These are illustrative examples only, not actual application data.
+
+Do not add those numbers into one meaningless grand total.
+
+Display the unit clearly in every KPI, chart, tooltip, export, and report table. If a mixed-unit chart is needed, use separate series or small multiples with independent unit labels.
+
+### B. Material Consumption Analytics
+
+After production reporting, provide a dedicated material consumption analysis.
+
+Reports must include:
+
+- Material consumption by product code.
+- Material consumption by product description.
+- Material consumption by product group.
+- Material consumption by department.
+- Material consumption by machine.
+- Material consumption by operator.
+- Material consumption by job order.
+- Material consumption by finished product.
+- Material consumption by shift.
+- Material consumption by date range.
+- Material consumption by batch or lot.
+- Planned versus actual consumption when BOM/planned data exists.
+- Material wastage and returned material.
+- Cost analysis when authorized and valid cost data exists.
+
+The user must be able to identify which raw materials were consumed to manufacture a particular finished product or complete a particular job.
+
+Provide drill-through from a consumption chart to the individual material issue, batch, and production entry records.
+
+### Product groups
+
+Extend Product Master with a configurable `Product Group` field or an appropriate relational group reference.
+
+Authorized users must be able to:
+
+- Create and edit product groups.
+- Assign a group to each product.
+- Filter reports by group.
+- Analyze consumption and production by group.
+- Reassign products while preserving historical transaction descriptions and IDs.
+
+If product group is a relational master, use a stable group ID rather than relying on a text label alone.
+
+### C. Aging Stock and Pallet Space Analytics
+
+Build an aging report for warehouse materials and finished goods.
+
+Calculate stock age from the timestamp when stock or a pallet was placed into its current bin, using actual bin occupancy history where available.
+
+Show:
+
+- Product code and description.
+- Product group.
+- Warehouse, rack, and bin.
+- Batch/lot.
+- Pallet ID.
+- Original receipt timestamp.
+- Current-bin placement timestamp.
+- Days in current bin.
+- Total age since receipt.
+- Remaining quantity.
+- Quantity in base unit.
+- Current pallet-space consumption.
+- Days since last movement.
+- Aging category.
+- Stock value, only where valid costing data exists.
+
+Provide configurable aging ranges, such as 0–7, 8–30, 31–60, 61–90, and over 90 days. Administrators should be able to edit these thresholds.
+
+Important distinctions:
+
+- **Stock age** measures time since receipt or original stock creation.
+- **Bin aging** measures time since placement in the current bin.
+- A bin transfer resets current-bin aging but must not reset original stock age.
+- Partial pallet movements must preserve the appropriate quantity and occupancy history.
+- Do not calculate occupied pallet spaces from quantity alone unless a valid capacity or pallet-allocation rule exists.
+
+Display aging stock by product group, warehouse, rack, bin, and aging category. Highlight long-staying stock and bins with high space utilization.
+
+### D. Dispatch Analytics
+
+Build a dispatch dashboard with:
+
+- Dispatches by date and period.
+- Vehicle-wise dispatch.
+- Customer-wise dispatch.
+- Product-wise dispatch.
+- Product-group-wise dispatch.
+- Delivery-place-wise dispatch.
+- Sales-order-wise dispatch.
+- Job-order-wise dispatch.
+- Pallet-wise dispatch.
+- Pending dispatches.
+- Partially dispatched orders.
+- Fully dispatched orders.
+- Delayed deliveries, when promised dates exist.
+- Quantity dispatched by compatible unit.
+- Returned deliveries.
+- Loading and unloading records, if available.
+
+Include filters for vehicle, customer, delivery place, product, order, department, date range, and dispatch status.
+
+Do not mix incompatible quantities in summary totals. Retain the link from each dispatch record to its source order, job, product, and pallet.
+
+### E. Quality Analytics
+
+Create reports for:
+
+- Incoming material inspections.
+- In-process inspections.
+- Finished goods inspections.
+- Accepted, rejected, and quarantined quantities.
+- Defect type and defect frequency.
+- Rejection rate using compatible quantity bases.
+- Product-wise quality performance.
+- Machine-wise defects.
+- Employee/shift-wise defects where recorded.
+- Non-conformance records.
+- Corrective and preventive actions.
+- Pending quality approvals.
+- Batch/lot traceability.
+
+Use real quality records and clearly distinguish missing data from zero defects.
+
+### F. Executive Overview
+
+Create a compact executive dashboard with configurable widgets for:
+
+- Today's production by compatible unit category.
+- Active machines and running jobs.
+- Production completed and pending.
+- Material consumption.
+- Warehouse stock and aging alerts.
+- Available pallet spaces and occupied spaces.
+- Pending FG receipts.
+- Pending dispatches.
+- Order tracking exceptions.
+- Quality holds and rejections.
+- Pending quotations and mockups.
+- Sales orders awaiting job orders.
+- System activity and synchronization health.
+
+Administrators can select which dashboard widgets each role is allowed to see.
+
+---
+
+## 8. Product Master and Inventory Foundation
+
+Product Master is the authoritative product definition.
+
+Use the actual existing schema where possible and extend it safely to support:
+
+- Stable Product ID.
+- Product Code.
+- Brand/Supplier reference.
+- Description.
+- Secondary description.
+- Product group/category.
+- Department or product classification.
+- Base unit.
+- Alternate unit.
+- Conversion factor.
+- Product image and attachments.
+- Active/inactive status.
+- Relevant specifications.
+- Other required operational parameters.
+
+Do not assume product codes are globally unique. Different brands may have the same product code. Use stable IDs and the correct composite lookup rules.
+
+### Unit handling
+
+Maintain a single authoritative rule for each product's base unit and valid conversions.
+
+If the entered quantity uses an alternate unit:
+
+`Base Quantity = Entered Alternate Quantity × Conversion Factor`
+
+If the entered quantity uses the base unit:
+
+`Base Quantity = Entered Quantity`
+
+The inverse conversion is permitted only when the configured conversion is valid and nonzero.
+
+Do not create circular formulas between entered quantity, alternate quantity, and base quantity. Store the original entered quantity and unit where necessary, and derive normalized quantities through a single validated calculation path.
+
+The stock ledger must use a consistent base-unit convention for each product.
+
+Prevent invalid conversions, duplicate product mappings, negative stock where prohibited, and inconsistent unit definitions.
+
+---
+
+## 9. Commercial Workflow: Quotation Entry
+
+Create a dedicated Quotation Entry module.
+
+### Header and line-item design
+
+Use a quotation header for information shared by the quotation, such as:
+
+- Quote ID.
+- Quote Number.
+- Quote Submitted Date.
+- Customer.
+- Sales Account/Person.
+- Requested By.
+- Currency.
+- General remarks.
+- Internal remarks.
+- Follow-up owner and dates.
+- Overall status.
+
+Use separate quotation line items for each quoted product or job.
+
+Each line item can contain:
+
+- Category.
+- Job Title.
+- Product or requested product description.
+- Price.
+- Currency, inherited from the header unless overridden through an authorized rule.
+- Quantity.
+- UOM.
+- Mockup status.
+- Sales team feedback.
+- Job confirmation status.
+- Remarks.
+- Follow-up Due Date.
+- Mail Sent Status.
+- Internal Remarks.
+- Attachments where relevant.
+
+### Business rules
+
+- Automatically generate the quotation number using a configurable sequence.
+- Quote numbers must be unique.
+- One quotation may contain multiple items.
+- Multiple items may belong to the same customer and quotation.
+- Support drafts, submission, follow-up, acceptance, rejection, and closure.
+- Preserve quotation history and status changes.
+- Support filtering by customer, sales account, category, date, follow-up due date, and status.
+- Follow-up indicators must be based on real dates and status.
+- Never mark an email as sent unless an actual configured email operation succeeds.
+
+Example fields to support include Quote Number, Quote Submitted Date, Customer Name, Sales Account/Person, Category, Job Title, Price, Currency, Quantity, UOM, Requested By, Mockup Status, Sales Team Feedback, Job Confirmation Status, Remarks, Follow-up Due Date, Mail Sent Status, and Internal Remarks.
+
+Use the supplied example record as a field/reference example only. Do not import it as live data unless explicitly requested.
+
+---
+
+## 10. Mockup Request and Artwork Management
+
+Create a Mockup Request module connected to quotation line items.
+
+Users must be able to:
+
+- Create a mockup request against a quotation and a specific quoted item.
+- View the customer, quotation number, item, and requested details automatically.
+- Upload artwork, reference images, PDFs, and approved attachment types.
+- Add versions and revision notes.
+- Record requested date, due date, responsible person, and status.
+- Record sales-team feedback and customer feedback.
+- Track pending, in-progress, submitted, approved, rejected, and revision-required states.
+- View the full history of mockup changes and decisions.
+
+Use Supabase Storage with appropriate file-size and file-type validation, private access policies, and signed URLs where appropriate.
+
+Do not make customer artwork publicly accessible.
+
+One quotation may have multiple mockup requests, including multiple revisions for the same quoted item.
+
+---
+
+## 11. Sales Orders — External ERP Synchronization
+
+Sales orders are created in the company's existing ERP and synchronized into this application.
+
+Implement an integration layer using the actual available source and API. Do not invent an external API or assume direct database access exists.
+
+Requirements:
+
+- Link a sales order to the relevant quotation and quoted item where the business process requires it.
+- Automatically display the corresponding mockup information when a matching quote/item relationship exists.
+- Link sales-order lines to their quotation lines, not just to the quotation header.
+- Support multiple sales-order lines against the same quotation where permitted.
+- Preserve external sales-order IDs and source references.
+- Prevent duplicate imports using stable external IDs and idempotency.
+- Track synchronization status, last successful sync, errors, and retry attempts.
+- Do not overwrite local production information when refreshing an external sales order.
+- Display unresolved quotation or mockup mappings for authorized users to review.
+
+If the external ERP cannot provide a required field or relationship, display a clear configuration warning rather than silently guessing.
+
+---
+
+## 12. Job Orders — JOBFALREPORT Integration
+
+Job orders are created in the existing ERP and synchronized from its actual job-order source, including `JOBFALREPORT` where that is the confirmed table or source.
+
+Support:
+
+- Job orders linked to sales-order lines.
+- General job orders without a sales order.
+- Multiple job orders against a sales order where required.
+- Job number, product, quantity, unit, department, routing, due date, and status, based on actual available fields.
+- A clear link to the originating sales order, quotation, and mockup when applicable.
+- External ID mapping and duplicate prevention.
+- Job status history.
+- Job order lookup from production entry.
+- Job order lookup from material issue.
+
+The application must distinguish the original job-order quantity from the produced quantity, issued material, consumed material, and remaining balance.
+
+Never fabricate a sales-order relationship for a general job order.
+
+---
+
+## 13. Material Issue — Support Multiple Job Orders
+
+Build a material issue workflow that can issue materials against one or multiple job orders where permitted.
+
+A single issue transaction may include multiple materials and multiple job allocations.
+
+For every issue, capture the relevant fields available in the existing system, including:
+
+- Issue number.
+- Issue timestamp.
+- Material/product.
+- Batch or lot.
+- Warehouse/bin.
+- Available quantity.
+- Issued quantity.
+- Base unit.
+- Destination department or machine where applicable.
+- Job-order allocations.
+- Issued by and approved by, if approval is required.
+- Remarks.
+
+Business rules:
+
+- Verify available stock before posting.
+- Prevent negative stock unless an explicitly authorized business rule permits it.
+- Reserve or deduct stock atomically according to the configured inventory policy.
+- Maintain batch-level traceability.
+- Prevent duplicate posting.
+- Keep the issue transaction and its allocations linked.
+- Support returns and reversals through controlled transactions, not silent deletion.
+- Show which job orders consumed or received each material allocation.
+
+Where a material is shared across jobs, maintain the allocation details required to determine the quantity issued to each job.
+
+---
+
+## 14. Production Entry — Machine, Department, Shift, and Operator Workflow
+
+This is one of the most important modules.
+
+Build an operator-friendly production entry interface that can be used quickly on the shop floor.
+
+### A. Starting a job
+
+The operator selects or scans the job order.
+
+The application automatically retrieves the relevant job details from the linked job-order record.
+
+Where available, show:
+
+- Job number.
+- Product code and description.
+- Planned job quantity.
+- Unit.
+- Customer or sales-order reference.
+- Department.
+- Machine.
+- Operator/employee.
+- Shift.
+- Start time.
+- Relevant production specification.
+- Required materials or BOM components.
+
+The system captures the actual start timestamp using a trusted server-side or database timestamp strategy.
+
+By default, a newly started job receives a `RUNNING` status.
+
+After saving, the job must appear immediately in the relevant running-jobs list and machine/department dashboard.
+
+Prevent accidental duplicate starts and invalid concurrent active jobs according to the configured machine and operator rules. If concurrent jobs are allowed, model them explicitly rather than blocking them by assumption.
+
+### B. Department and machine monitoring
+
+The dashboard must show active jobs grouped by department and machine.
+
+When a user selects a department and machine, open a compact detail view showing the jobs currently running there.
+
+Each job should display:
+
+- Job number.
+- Product.
+- Operator.
+- Start time.
+- Elapsed running time.
+- Shift.
+- Production completed.
+- Current status.
+- Relevant actions based on permissions.
+
+Clicking a job opens its full production entry.
+
+Use realtime subscriptions or targeted refreshes so that newly started jobs appear without reloading the entire application.
+
+### C. Material consumption during the job
+
+Inside the running production entry, allow authorized operators to record the raw materials consumed.
+
+Support:
+
+- Material selection by code, description, group, or approved dropdown.
+- Batch/lot selection.
+- Available batch balance.
+- Consumed quantity.
+- Unit.
+- Base quantity.
+- Time of consumption.
+- Operator or responsible user.
+- Remarks.
+- Multiple components and consumption transactions per job or shift.
+
+Validate each material against the actual stock and batch availability.
+
+Material consumption must be linked to the exact production entry and job. Support multiple material consumption records during a shift.
+
+Do not automatically treat every issued material as consumed. Issued quantity, consumed quantity, returned quantity, and remaining material must remain distinguishable.
+
+### D. Pallet and output recording
+
+Whenever a pallet is completed, allow the operator to add a production output record.
+
+Capture:
+
+- Pallet ID or generated pallet number.
+- Product.
+- Job order.
+- Production entry/shift.
+- Produced quantity.
+- Unit.
+- Normalized base quantity.
+- Pallet details.
+- Timestamp.
+- Operator.
+- Quality status, where applicable.
+- Remarks.
+
+Support multiple pallets for one job or shift.
+
+Record each pallet as a traceable output transaction. Do not overwrite previous pallet records when a new pallet is added.
+
+Prevent duplicate pallet identifiers where uniqueness is required.
+
+### E. Completing a shift or job
+
+When the shift or job is completed, allow authorized users to:
+
+- Set the correct completion status.
+- Record the actual end time.
+- Review total production output.
+- Review all recorded material consumption.
+- Record balance roll, balance material, or remaining pallet quantity where applicable.
+- Record rejected output, scrap, or wastage.
+- Add completion remarks.
+- Submit for review or approval if configured.
+
+Use explicit statuses such as `RUNNING`, `SHIFT_COMPLETED`, `JOB_COMPLETED`, `ON_HOLD`, and `CANCELLED` as appropriate to the existing workflow. Do not conflate shift completion with job completion.
+
+### F. Automatic production calculations
+
+The system should automatically calculate:
+
+- Total output per shift.
+- Total output per job.
+- Output by pallet.
+- Total recorded material consumption.
+- Material consumption by batch and product.
+- Remaining material balance where reliable opening, issued, consumed, and returned quantities exist.
+- Actual running duration from valid start and end timestamps.
+- Output by department, machine, employee, shift, and product.
+
+All calculations must be based on real transaction records and compatible units.
+
+Do not mix different UOMs into a single numeric total.
+
+For every shift entry, maintain the relationship between the production entry, output pallets, material consumption records, and job order.
+
+Use database transactions to ensure that completion actions cannot leave partial or inconsistent results.
+
+---
+
+## 15. Production Specification Entry
+
+Create a Production Specification module.
+
+Authorized users can select a product and define its manufacturing specifications.
+
+Depending on the product type, fields may include:
+
+- Product ID and product code.
+- Description and product group.
+- Product image.
+- Specification version.
+- Dimensions.
+- Material requirements.
+- BOM/component information.
+- Machine or department requirements.
+- Standard production parameters.
+- Quality requirements.
+- Packaging and pallet specifications.
+- Approved artwork or reference documents.
+- Remarks.
+- Effective date.
+- Active/inactive status.
+- Created by and approved by.
+
+Do not impose irrelevant fields on every product. Use configurable product-specific sections.
+
+The production entry must automatically retrieve the applicable specification for the selected job and product.
+
+Where production details are recorded, link them to the relevant specification version. Changes to a specification must not silently rewrite historical production records.
+
+Support revisions and effective dates so that operators can identify which specification applied to a particular job.
+
+---
+
+## 16. Warehouse, Inventory, and Pallet Traceability
+
+Connect warehouse operations to production and dispatch.
+
+Support the complete lifecycle:
+
+1. Incoming material receipt.
+2. Batch/lot creation or identification.
+3. Putaway into warehouse bins.
+4. Bin transfers.
+5. Material issue to production.
+6. Material consumption and returns.
+7. Finished-goods pallet creation.
+8. Finished-goods receipt.
+9. Putaway into finished-goods storage.
+10. Retrieval and staging.
+11. Loading and dispatch.
+12. Returns and approved adjustments.
+
+The exact table names must be determined from the existing schema.
+
+Maintain a consistent stock ledger with atomic stock movements.
+
+Every stock movement should preserve the relevant product, base unit, batch, warehouse, bin, pallet, source document, destination, timestamp, and responsible user where applicable.
+
+### Pallet space management
+
+Track actual pallet occupancy and capacity.
+
+Provide:
+
+- Warehouse overview.
+- Rack and bin layout.
+- Occupied versus available spaces.
+- Pallet location.
+- Stock age.
+- Pending putaway.
+- Staging and dispatch areas.
+- Location history.
+
+Use the actual configured bin/pallet capacity. Do not assume that every product or pallet occupies the same space.
+
+### Stock integrity
+
+- Use transactional posting.
+- Prevent duplicate stock movements.
+- Use stable IDs.
+- Maintain an auditable ledger.
+- Handle partial receipts and partial issues.
+- Handle reversals with compensating transactions.
+- Keep physical stock and reporting views consistent.
+- Add appropriate indexes for frequently queried product, batch, bin, job, and transaction references.
+
+---
+
+## 17. Order Tracking — Like an Online Ordering Application
+
+Create a dedicated Order Tracking screen so users can understand exactly where each order, job, or product is in the manufacturing process.
+
+Provide a search box for:
+
+- Sales order.
+- Sales-order line.
+- Job order.
+- Product code.
+- Customer.
+- Pallet ID, where applicable.
+
+Display a clean visual timeline with timestamps and current status.
+
+Example workflow:
+
+`Quotation → Mockup → Sales Order → Job Order → Material Issue → Production Running → Production Completed → FG Receipt / Packing → Warehouse → Loading → Out for Delivery → Delivered`
+
+The actual stages must reflect real business events and configured workflows. Not every order will necessarily use every stage.
+
+### Required status mapping
+
+- Job started on a machine: **Running**
+- Job completed: **Completed**
+- Finished goods transferred to warehouse and awaiting packing: **Packing**
+- Loading or dispatch started: **Preparing for Delivery** or the configured equivalent
+- Vehicle dispatched: **Out for Delivery**
+- Delivery confirmed: **Delivered**
+
+Do not show an order as delivered just because a dispatch record exists. Delivery confirmation must come from a genuine recorded event or integrated source.
+
+Display:
+
+- Current status.
+- Current department or machine.
+- Current warehouse/bin or staging location, where relevant.
+- Latest timestamp.
+- Expected date, if available.
+- Pending step.
+- Delays or exceptions.
+- Completed timeline stages.
+- Relevant quantity and unit.
+- Linked quotation, mockup, sales order, job order, production entries, pallets, and dispatch documents.
+
+For partial production or dispatch, show completed and remaining quantities separately, using the correct unit.
+
+If an order contains multiple items with different statuses, show an item-level timeline as well as the overall order status.
+
+The timeline must be derived from actual source transactions and status events, not manually fabricated descriptions.
+
+---
+
+## 18. General and Quality Modules
+
+Create the General module for shared masters and operations, including the existing applicable masters for employees, machines, departments, customers, suppliers, shifts, and other configured parameters.
+
+The Quality module must support:
+
+- Inspection plans and checklists.
+- Incoming material inspection.
+- In-process inspection.
+- Finished goods inspection.
+- Acceptance and rejection decisions.
+- Defect categories.
+- Batch/pallet traceability.
+- Non-conformance records.
+- Corrective actions.
+- Quality holds and release approvals.
+- Quality reports and audit history.
+
+Quality requirements must be configurable by product or product group where appropriate.
+
+A quality hold must prevent prohibited downstream movements according to configured rules. Do not allow quarantined stock to be dispatched merely because the warehouse has a positive balance.
+
+---
+
+## 19. Full Manufacturing ERP Analytics and Additional Improvements
+
+Use your manufacturing ERP expertise to identify missing capabilities and propose additional useful features, but implement them in a controlled, phased manner.
+
+Potential additions include:
+
+- Production schedule and planning.
+- Planned-versus-actual performance.
+- Machine downtime and reasons.
+- OEE, only when reliable availability, performance, and quality inputs exist.
+- Material shortage alerts.
+- Low-stock and reorder alerts.
+- Batch/lot traceability.
+- Work-in-progress visibility.
+- Production bottleneck analysis.
+- Shift handover notes.
+- Rework and scrap tracking.
+- Quality hold alerts.
+- Delayed job alerts.
+- Dispatch readiness.
+- Pending quotation follow-ups.
+- Mockup turnaround analysis.
+- Order fulfillment performance.
+- Pallet space utilization.
+- Slow-moving and aging inventory.
+- Production specification revision tracking.
+- Audit and approval history.
+
+Do not create unsupported metrics using guessed data. For every KPI, define its formula, required data, applicable units, date basis, and limitations.
+
+Prioritize features that directly improve manufacturing visibility, inventory accuracy, throughput, quality, and delivery performance.
+
+---
+
+## 20. Performance and Synchronization — Critical Requirement
+
+The application must be optimized for extremely fast interaction and minimal delay.
+
+The requested target is 0.0005 seconds, or 0.5 milliseconds. Treat this as an aspiration, not a guaranteed end-to-end network/database response time. Measure actual performance and report real results.
+
+Do not claim that the app synchronizes in 0.5 milliseconds unless an appropriate measurement genuinely demonstrates it.
+
+### Frontend performance
+
+- Avoid full-page reloads after normal database operations.
+- Avoid fetching entire tables when only a small result set is required.
+- Use server-side pagination, sorting, filtering, and search.
+- Fetch only the columns needed for the current view.
+- Debounce search inputs appropriately.
+- Cache stable master data and reusable lookups.
+- Invalidate or refresh only the affected cache entries.
+- Use optimistic UI updates where safe, with rollback and error handling if the database rejects a change.
+- Use virtualization for large tables.
+- Prevent unnecessary component rerenders.
+- Avoid duplicate network requests.
+- Lazy-load nonessential modules and heavy charts.
+- Keep forms responsive and provide immediate validation feedback.
+- Do not block the entire interface while unrelated background work occurs.
+
+### Supabase/PostgreSQL performance
+
+- Inspect actual query plans for slow queries.
+- Add indexes based on measured access patterns.
+- Use composite indexes where they support real filters and joins.
+- Avoid N+1 query patterns.
+- Replace repeated client-side aggregation with appropriate SQL views, RPCs, or pre-aggregated reporting structures where beneficial.
+- Use atomic database transactions for stock movements and production completion.
+- Keep RLS policies efficient without weakening access control.
+- Avoid unnecessary realtime subscriptions and broad unfiltered subscriptions.
+- Use server-side search and pagination for large tables.
+- Review connection usage, query latency, and expensive aggregations.
+- Keep migrations and database operations safe for existing records.
+
+### Realtime updates
+
+Use Supabase Realtime only where it adds value, such as:
+
+- Running production jobs.
+- Machine/department dashboards.
+- Stock and bin updates.
+- Order tracking.
+- Pending approvals.
+- Dispatch status.
+- Relevant notification counters.
+
+Subscribe only to the required tables and records where feasible. Unsubscribe when views are no longer active.
+
+Do not refresh the whole application every time one row changes.
+
+Realtime updates must respect RLS and user access permissions.
+
+### Reporting performance
+
+- Execute filtering and aggregation in PostgreSQL when appropriate.
+- Do not download hundreds of thousands of records into the browser to calculate totals.
+- Use materialized views or pre-aggregations only where needed and maintain their freshness correctly.
+- Cache expensive report results using keys that include relevant filters and permissions.
+- Avoid showing stale cached values as current without an appropriate freshness indicator.
+- Provide a loading state without freezing the interface.
+- Make detailed transaction records available through drill-through queries.
+
+### Performance benchmarks
+
+Measure and document:
+
+- Initial application load.
+- Navigation between modules.
+- Search latency.
+- Table query latency.
+- Save/update latency.
+- Database transaction duration.
+- Realtime event propagation.
+- Dashboard query latency.
+- Report filtering latency.
+- Error rates under concurrent use.
+
+Separate client rendering time, server processing time, database execution time, and network round-trip time.
+
+Create realistic tests using representative data volumes, including large product masters, stock ledgers, production entries, and transaction histories. Use load tests to assess concurrent users and identify bottlenecks.
+
+Set measurable performance targets based on actual infrastructure and test results. Do not conceal slow operations or fabricate benchmark results.
+
+---
+
+## 21. Data Integrity, Security, and Auditability
+
+Use secure backend-enforced rules for all critical business operations.
+
+Requirements:
+
+- Correct company and branch isolation.
+- Row-level security for protected tables.
+- Role-based and action-based authorization.
+- Server-side validation.
+- Atomic stock and production transactions.
+- Idempotent posting and integration operations.
+- Duplicate prevention.
+- Safe document-number generation under concurrent use.
+- Controlled status transitions.
+- Audit history for sensitive changes.
+- Secure attachment access.
+- Clear handling of failed transactions.
+- No silent loss of data.
+- No unrestricted deletion of posted financial, production, or stock transactions.
+
+Use stable foreign keys and consistent references across quotation, mockup, sales order, job order, material issue, production, warehouse, and dispatch.
+
+If a record is posted and must be corrected, use a controlled reversal or adjustment mechanism instead of silently deleting its history.
+
+Do not expose secret keys, passwords, sensitive records, or unauthorized pricing data.
+
+---
+
+## 22. Required Implementation Strategy
+
+Do not attempt a risky, unreviewed, one-shot rewrite.
+
+Implement the system in these phases.
+
+### Phase 1 — Audit and visual foundation
+
+- Inspect the repository and database.
+- Identify current defects.
+- Redesign the global UI and navigation.
+- Establish reusable components, table layouts, forms, and design tokens.
+- Confirm authentication and authorization architecture.
+
+### Phase 2 — Product and inventory foundation
+
+- Product Master and product groups.
+- Unit normalization.
+- Stock ledger.
+- Warehouse/bin/batch/pallet relationships.
+- Stock integrity and indexes.
+
+### Phase 3 — Commercial and job-order workflows
+
+- Quotation Entry.
+- Mockup Requests and artwork.
+- Sales-order integration.
+- Job-order integration.
+- Relationship validation and duplicate prevention.
+
+### Phase 4 — Production
+
+- Production Specification Entry.
+- Job start and shift entry.
+- Machine/department running-job dashboards.
+- Material consumption.
+- Pallet output.
+- Shift/job completion.
+- Balance and reconciliation.
+
+### Phase 5 — Warehouse and dispatch
+
+- Material receipt and issue.
+- Bin transfer and putaway.
+- FG receipt.
+- Pallet space tracking.
+- Loading and dispatch.
+- Returns and stock reconciliation.
+
+### Phase 6 — Order tracking and quality
+
+- Timeline and status engine.
+- Quality inspections and holds.
+- Order-level and item-level tracking.
+- Realtime status updates.
+
+### Phase 7 — Power BI-style analytics
+
+- Production analytics.
+- Material consumption.
+- Aging and pallet-space reports.
+- Dispatch analysis.
+- Quality reports.
+- Executive overview.
+- Drill-through and exports.
+
+### Phase 8 — Administration and performance
+
+- Module activation.
+- User and role management.
+- Granular permissions.
+- Configurable parameters and entry forms.
+- Security review.
+- Performance profiling.
+- Load testing and final workflow validation.
+
+You may reorganize these phases if the existing architecture requires a different dependency order, but explain why before making major structural changes.
+
+---
+
+## 23. Mandatory Acceptance Tests
+
+Before declaring the work complete, test the following end-to-end scenarios.
+
+1. An administrator signs in and changes the initial password.
+2. An administrator creates a user and grants only the Production and Warehouse modules.
+3. That user cannot open disabled or unauthorized modules, including through direct URLs or API calls.
+4. An administrator enables or disables a module without deleting its data.
+5. A product can be assigned to a configurable product group.
+6. PCS and NOS are normalized consistently for reporting.
+7. KG, MTR, PCS, and other incompatible units are never incorrectly combined in one total.
+8. A quotation receives a unique number and supports multiple line items.
+9. A mockup request is linked to the correct quotation line and can store private artwork.
+10. A sales order synchronizes without creating duplicates.
+11. A job order links to the correct sales-order line or remains a valid general job order.
+12. A material issue can allocate materials across multiple job orders.
+13. A production operator starts a job and it appears on the correct department/machine dashboard.
+14. The operator records material consumption from a valid batch.
+15. The operator records multiple output pallets.
+16. The system calculates output and consumption correctly and completes the shift.
+17. Warehouse receipts, bin transfers, and dispatches update the correct stock records.
+18. Aging reports distinguish original stock age from current-bin age.
+19. Order Tracking updates as genuine production and logistics events occur.
+20. A quality hold prevents prohibited dispatch.
+21. Realtime updates appear without reloading unrelated parts of the app.
+22. Large tables and reports remain usable under representative data volumes.
+23. Failed transactions do not leave partial stock or production updates.
+24. Existing records and relationships remain intact after migrations.
+25. Unauthorized users cannot access protected pricing, artwork, reports, or company data.
+
+---
+
+## 24. Final Instructions to Antigravity
+
+Work inside the existing JTRONE6 Lite project and follow the established Git workflow.
+
+Do not merely generate a plan and stop. Inspect, implement, test, and report progress in manageable phases.
+
+After each phase:
+
+- Summarize what changed.
+- List database migrations and schema changes.
+- Identify the files and modules affected.
+- Report tests performed and their results.
+- State any remaining blockers.
+- Confirm whether existing records and integrations remain intact.
+- Identify any configuration or credentials needed from me.
+
+Never invent successful test results.
+
+Never replace the existing Supabase database with a fresh schema simply to make the application easier to build.
+
+Never populate production tables with fake demo data.
+
+Never claim a feature is complete if it only has a frontend screen without working database logic and permission enforcement.
+
+When an external ERP integration is missing, identify the actual missing API, credentials, mapping, or webhook requirements instead of pretending synchronization works.
+
+**The final product must be a fast, clean, configurable manufacturing ERP with reliable stock accounting, production traceability, quotation-to-delivery visibility, Power BI-style reporting, and strict user permissions.**
+
+Prioritize correctness, usability, and measurable performance over decorative design or excessive features. Build the core architecture correctly so additional manufacturing modules can be added without duplicating business logic or damaging existing data.

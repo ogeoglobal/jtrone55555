@@ -1,0 +1,6 @@
+{
+  "name": "JTRONE5 Lite — WMS, WIP & Production ERP",
+  "description": "High-speed, zero-lag Warehouse Management System (WMS), Work-In-Progress (WIP), and Production Tracking ERP connected to Supabase PostgreSQL.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

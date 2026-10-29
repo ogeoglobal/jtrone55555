@@ -1,0 +1,1268 @@
+# MASTER BUILD PROMPT — JTRONE6 LITE
+## Complete Manufacturing ERP Rebuild | Antigravity + Supabase PostgreSQL
+
+### 1. YOUR ROLE AND OBJECTIVE
+
+Act as a Principal ERP Architect, Senior Full-Stack Engineer, PostgreSQL Database Architect, Manufacturing Operations Specialist, and Professional UI/UX Designer.
+
+I am completely rebuilding my existing JTRONE5 Lite application into **JTRONE6 Lite**, a modern manufacturing ERP and warehouse management system.
+
+The application must connect to my existing Supabase PostgreSQL database and support the complete manufacturing workflow, from product master and raw material receipt to production, finished goods storage, and customer dispatch.
+
+This is not a request to generate a new-looking frontend with disconnected pages. Build a genuinely interconnected, database-driven ERP in which every module uses the correct master records, foreign-key relationships, quantities, stock balances, statuses, and transaction history.
+
+### Primary objectives
+
+1. Inspect the existing project, codebase, Supabase connection, database schema, and current application functionality before restructuring anything.
+2. Rebuild the application architecture cleanly while preserving valid existing business data.
+3. Connect every module to the correct Supabase tables and relationships.
+4. Make Product Code, Brand, Description, Unit, Conversion Factor, Quantity, Batch Number, Job Number, Pallet Number, Bin, and other fields independently stored and displayed.
+5. Implement a reliable inventory and dual-unit conversion engine.
+6. Connect all manufacturing, stock, warehouse, and dispatch operations through a consistent transaction flow.
+7. Build an excellent operational dashboard with live KPIs, production monitoring, stock visibility, warehouse occupancy, pending activities, and analytical reports.
+8. Keep the entire interface fast, minimal, professional, and easy for factory operators to use.
+
+**Do not stop after producing an architecture document, mockup, or implementation plan. Inspect, plan, implement, integrate, test, and verify the application.**
+
+---
+
+# 2. FIRST STEP: AUDIT THE EXISTING PROJECT AND DATABASE
+
+Before modifying files, inspect:
+
+- Existing project structure, framework, dependencies, routing, and components.
+- Current authentication and user/session handling.
+- Existing Supabase URL and configured environment variables.
+- Existing Supabase tables, columns, primary keys, foreign keys, views, indexes, triggers, functions, and Row Level Security policies.
+- Existing frontend forms, tables, dashboards, and business logic.
+- Existing database relationships and stock calculation logic.
+- Existing Git history and uncommitted changes.
+
+Use the actual schema in the connected Supabase project as the source of truth.
+
+The expected business tables include, subject to verification:
+
+- `public.product_master`
+- `public.wms`
+- `public.bin_transfer`
+- `public.rack_master`
+- `public.material_issue`
+- `public.production_entry`
+- `public.production_rm_consumption`
+- `public.production_fg_output`
+- `public.fg_receipt`
+- `public.gfg`
+- `public.gfg_dispatch`
+- `public.loading_master`
+- `public.jobfalreport`
+- `public.dept_picker`
+- `public.machine_master`
+- `public.employee_master`
+
+Use the exact existing names and data types discovered in Supabase. The names above describe the expected business model, not permission to invent or rename existing database objects blindly.
+
+### Database safety rules
+
+- Never drop tables, truncate records, or delete existing data merely to simplify the rebuild.
+- Never rename or alter a populated production table without understanding the impact on dependent apps, queries, and integrations.
+- If a required column, relationship, index, or function is missing, prepare a safe, version-controlled SQL migration.
+- Prefer backward-compatible, additive migrations.
+- Preserve existing valid records and stable identifiers.
+- Identify conflicting, missing, or duplicate data before proposing corrective migrations.
+- Never silently substitute dummy data for real Supabase records.
+- If the database is inaccessible, report the precise blocker and build only what can be verified without pretending that a live connection or migration succeeded.
+
+Create an implementation document named `docs/ERP_ARCHITECTURE.md` covering the existing schema, identified issues, actual table relationships, and the final proposed architecture.
+
+After the audit, continue with the implementation rather than stopping at the document.
+
+---
+
+# 3. SYSTEM ARCHITECTURE
+
+Build the ERP as one cohesive application with the following layers:
+
+**Frontend → Shared ERP Services → Supabase PostgreSQL → Validated Database Transactions → Live UI Updates**
+
+Use the existing framework and project configuration where practical. Avoid unnecessary framework changes or excessive dependencies.
+
+### Frontend
+
+Create reusable components for:
+
+- Data tables
+- Searchable product selectors
+- Dropdown selectors
+- Entry forms
+- Edit drawers and detail panels
+- Date filters
+- Status badges
+- Quantity inputs
+- Confirmation dialogs
+- Printable documents
+- Dashboard charts
+- Bin maps
+- Loading states
+- Error notifications
+- Empty states
+
+### Shared business logic
+
+Create one common business-logic layer for:
+
+- Product selection
+- Brand identification
+- Unit conversion
+- Quantity calculation
+- Stock availability validation
+- Batch and pallet identification
+- Job and production relationships
+- Stock movement processing
+- Receipt status calculation
+- Dispatch validation
+- User permissions
+- Report calculations
+
+Do not independently rewrite the same business rules inside each screen.
+
+### Database
+
+Supabase PostgreSQL must remain the source of truth for all persistent records and critical stock calculations.
+
+Use:
+
+- Foreign keys for relationships.
+- Database constraints for essential invariants.
+- Atomic PostgreSQL transactions for stock movements.
+- Database functions or Supabase RPC operations for multi-step transactions.
+- Appropriate indexes for frequently used lookups.
+- Row Level Security for access enforcement.
+- Targeted Supabase Realtime subscriptions for relevant updates.
+
+A transaction that updates multiple stock records must succeed completely or roll back completely. Never leave partially updated inventory because one of several frontend requests failed.
+
+Never expose a Supabase service-role key in frontend code.
+
+---
+
+# 4. PRODUCT MASTER — THE FOUNDATION OF THE ENTIRE ERP
+
+Use `public.product_master` as the authoritative product source, after verifying its real schema.
+
+Expected attributes include:
+
+- `Product_ID`
+- `PRODUCT_CODE`
+- `des` — Description
+- `suppl` — Brand
+- `BARCODE NUMBER`
+- `u_id`
+- `unit` — Base Unit
+- `df_unit` — Secondary Unit
+- `deffr` — Conversion Factor
+- `SEARCH_LABEL`
+
+Map these names to the actual database columns. Preserve the real schema and existing records.
+
+## Critical rule: Product Code is not the unique product identity
+
+The same Product Code can exist under different brands.
+
+Therefore:
+
+- `Product_ID` is the primary product identity.
+- Store `Product_ID` as the product foreign key wherever applicable.
+- Never identify a product by Product Code alone.
+- Never automatically combine records belonging to different brands.
+- Search and selection must identify the correct product record.
+
+### Universal product selector
+
+Build one reusable, fast product selector that allows searching by:
+
+- Product Code
+- Description
+- Brand
+- Barcode
+- Product ID
+- Search Label, where appropriate
+
+Show matching results in distinct columns:
+
+| Product Code | Brand | Description | Base Unit |
+|---|---|---|---|
+| Actual code | Actual brand | Actual description | Actual unit |
+
+When a user selects a product:
+
+1. Store its `Product_ID`.
+2. Fill the Product Code separately.
+3. Fill the Brand separately.
+4. Fill the Description separately.
+5. Load the Base Unit separately.
+6. Load the Secondary Unit separately.
+7. Load the Conversion Factor separately.
+8. Display the product's actual stock or transaction choices, where applicable.
+
+The filled values must remain correctly associated with the selected Product ID.
+
+Product Code, Brand, and Description must never be stored as one combined product string instead of their respective columns.
+
+For foreign-key relationships, store stable IDs and retrieve descriptive fields through joins or suitable views. If historical transactions require a snapshot of product information, retain it separately without breaking the original product relationship.
+
+---
+
+# 5. DUAL-UNIT AND QUANTITY ENGINE
+
+This is one of the most important parts of the entire ERP.
+
+Implement a single reusable unit-conversion service shared by raw material receipt, bin transfer, material issue, production consumption, FG receipt, finished goods transfers, and dispatch wherever the relevant product supports two units.
+
+### Product unit definitions
+
+- `unit` = Base Unit.
+- `df_unit` = Secondary Unit.
+- `deffr` = number of Base Units represented by one Secondary Unit.
+
+For example:
+
+- Base Unit: PCS
+- Secondary Unit: CTN
+- Conversion Factor: 250
+
+Therefore:
+
+**1 CTN = 250 PCS**
+
+These are illustrative values; use the actual selected product's master data.
+
+### Unit selection
+
+The unit dropdown must contain only the units belonging to the selected product.
+
+If the selected product has the same Base Unit and Secondary Unit, or its conversion factor makes the two units equivalent, show only one valid unit.
+
+If the product has no Secondary Unit, use its Base Unit only.
+
+Reject missing, zero, negative, or invalid conversion factors when a conversion is required.
+
+### Quantity calculation rules
+
+When the user selects the Base Unit:
+
+- The editable quantity input is Base Quantity.
+- Calculate Secondary Quantity = Base Quantity / Conversion Factor.
+
+When the user selects the Secondary Unit:
+
+- The editable quantity input is Secondary Quantity.
+- Calculate Base Quantity = Secondary Quantity × Conversion Factor.
+
+Use one authoritative input at a time, with the other quantity derived from it. Do not create circular formulas between `QTY_IN_STOCK`, `qty2`, or equivalent fields.
+
+Use clear internal quantity variables and map them to actual database columns.
+
+### Separate quantity fields
+
+Keep these values distinct wherever applicable:
+
+- Selected transaction Unit
+- Base Unit
+- Secondary Unit
+- Conversion Factor
+- Entered Quantity
+- Base Quantity
+- Secondary Quantity
+- Available Quantity
+- Transaction Quantity
+- Dispatched Quantity
+- Consumed Quantity
+- Received Quantity
+- Remaining Quantity
+- Balance Quantity
+
+Do not reuse the same ambiguous `qty` value for unrelated meanings.
+
+### Inventory accounting rule
+
+**All stock balances and inventory deductions must be maintained in Base Units.**
+
+Secondary Units are a user-facing representation converted through the product master.
+
+For a product with 250 PCS per CTN:
+
+- Base balance: 1,000 PCS.
+- Equivalent secondary balance: 4 CTN.
+
+Use the actual conversion relationship and sensible numeric precision. Avoid rounding stored stock balances prematurely. Display quantities with appropriate precision for the relevant unit.
+
+Display both units wherever useful:
+
+`1,000 PCS / 4 CTN`
+
+Do not add the two quantities together. They represent the same stock in different units.
+
+On every form, clearly distinguish the editable quantity from the automatically calculated quantity.
+
+---
+
+# 6. COMPLETE MANUFACTURING AND WAREHOUSE DATAFLOW
+
+Build the following connected business lifecycle.
+
+## MODULE A — RAW MATERIAL RECEIPT
+
+Database source: `public.wms`
+
+### Workflow
+
+1. Create a stock receipt.
+2. Choose Receipt Type, defaulting to `PURCHASE` where appropriate.
+3. Select the Purchase Order or Job reference according to the existing business rules.
+4. Select the product through the universal product selector.
+5. Automatically load Product Code, Brand, Description, Base Unit, Secondary Unit, and Conversion Factor.
+6. Select the transaction Unit.
+7. Enter the appropriate quantity.
+8. Calculate the equivalent Base Quantity.
+9. Assign or generate the Batch Number.
+10. Select a valid destination Bin.
+11. Record remarks and transaction user.
+12. Validate the complete transaction.
+13. Save the receipt atomically.
+14. Initialize the batch balance correctly.
+15. Generate a batch label for printing.
+
+For new receipts:
+
+- `Dispatch_QTY` must initialize at zero if that is its verified role in the existing schema.
+- `Balance_QTY` must equal the received Base Quantity.
+- The initial stock must not be counted twice.
+
+The stock balance must be calculated or updated consistently through the approved database transaction mechanism.
+
+### Batch label
+
+Generate a scannable label containing:
+
+- Batch Number
+- Product Code
+- Brand
+- Description
+- Base Unit
+- Secondary Unit, if applicable
+- Bin
+- Base Quantity
+- Equivalent Secondary Quantity
+- Current Balance
+
+Provide a compact print-friendly batch/barcode label.
+
+The printed label may combine fields into a readable string. The underlying database columns and main data tables must remain separate.
+
+---
+
+## MODULE B — RACK, BIN AND WAREHOUSE MANAGEMENT
+
+Database sources: `public.rack_master`, `public.bin_transfer`, and the relevant stock tables.
+
+Build a visual warehouse map that behaves like an interactive storage layout.
+
+### Bin map
+
+Display warehouse locations as a structured layout based on the real rack, level, zone, and bin records.
+
+Use clear visual states:
+
+- Green: available bin with no active stock.
+- Red: occupied bin.
+- Amber: partial occupancy or multiple active batches, where applicable.
+- Grey: inactive or unavailable bin, if supported by the master data.
+
+Do not assume a bin's status using its color alone. Determine status from actual stock, capacity, and configuration rules.
+
+If the existing database does not store capacity, clearly distinguish stock occupancy from physical capacity utilization. Do not invent a capacity percentage.
+
+### Bin detail drawer
+
+When the user selects a bin, display a compact detail panel containing:
+
+- Warehouse and Zone
+- Rack and Level
+- Bin Number
+- Product Code
+- Brand
+- Description
+- Batch Number or Pallet Number
+- Job Number, where relevant
+- Current Base Quantity
+- Equivalent Secondary Quantity
+- Stock Age, if reliable dates exist
+
+Offer the relevant actions:
+
+- View Stock
+- Putaway
+- Transfer Bin
+- Issue to WIP
+- Retrieve Finished Goods
+
+### Bin transfer
+
+1. Select the source batch and source bin.
+2. Show its live available balance in both units.
+3. Select the transfer Unit.
+4. Enter the transfer quantity.
+5. Convert the transfer quantity into Base Units.
+6. Select a valid destination bin.
+7. Validate the transfer against available stock.
+8. Execute the transfer as one atomic transaction.
+9. Update source and destination inventory consistently.
+10. Record the transfer history.
+11. Update the bin map and both inventory views.
+
+A transfer must not create extra stock.
+
+Track source and destination locations accurately, including batch and product identity. Preserve traceability after partial transfers.
+
+Do not use customer dispatch totals as a substitute for the transfer history. Keep transaction types distinct and respect the existing database model.
+
+---
+
+## MODULE C — RAW MATERIAL ISSUE TO WIP
+
+Database source: `public.material_issue` and `public.wms`, with the appropriate WIP stock records.
+
+### Workflow
+
+1. Choose an active raw material batch with positive available stock.
+2. Display Product Code, Brand, Description, Batch Number, Bin, and available balance.
+3. Select the destination Job Number, Department, or Machine as supported.
+4. Select the issue Unit.
+5. Enter the issue quantity.
+6. Convert the issued quantity into Base Units.
+7. Validate that sufficient source stock exists.
+8. Save the issue atomically.
+9. Deduct the corresponding Base Quantity from the source stock.
+10. Add the material to the appropriate WIP stock destination.
+11. Record who issued it, when, to which job or destination, and how much was issued.
+12. Refresh the affected stock views.
+
+Never allow a user to issue more stock than is available.
+
+Internal transfers and issues must be distinguishable from external customer dispatches.
+
+Prevent duplicate issues caused by double-clicking the Save button or retrying a failed request.
+
+---
+
+## MODULE D — PRODUCTION ENTRY AND SHOP-FLOOR EXECUTION
+
+Database sources:
+
+- `public.production_entry`
+- `public.production_rm_consumption`
+- `public.production_fg_output`
+- `public.jobfalreport`
+- `public.dept_picker`
+- `public.machine_master`
+- `public.employee_master`
+
+### D1. Production entry
+
+A supervisor must be able to create a production session using:
+
+- Production ID
+- Department
+- Machine
+- Job Number
+- Product ID
+- Product Code
+- Brand
+- Description
+- Assigned Operators
+- Starting Time
+- Shift or status information
+
+Use the correct machine, department, job, and employee master relationships.
+
+The selected product identity must remain consistent with the production job. When job-specific product details exist, validate the selected product against them.
+
+### D2. Production status
+
+Support the existing workflow:
+
+`PENDING → RUNNING → BREAKDOWN → RUNNING → COMPLETED`
+
+Allow valid transitions only.
+
+Record:
+
+- Starting Time
+- Ending Time
+- Breakdown Duration
+- Breakdown Remarks
+- Operator information
+- Total Produced Quantity
+
+The ending time must be recorded when a production session is completed.
+
+If breakdown duration is positive, require a valid breakdown remark.
+
+Calculate total produced quantity from the actual finished pallet output records linked to that production session rather than maintaining a conflicting manually entered total.
+
+Prevent duplicate or invalid production sessions according to the actual business rules.
+
+### D3. Shop-floor terminal
+
+Operators should see active jobs filtered by Department, Machine, and their assigned permissions.
+
+Keep the interface optimized for factory floor use:
+
+- Large, easy-to-use quantity inputs.
+- Barcode-friendly searching.
+- Minimal navigation.
+- Clear machine and job status.
+- Fast recording of consumption and output.
+- Confirmation for consequential actions.
+
+### D4. Raw material consumption
+
+Use `public.production_rm_consumption`.
+
+For every consumption record:
+
+- Link the correct Production ID.
+- Link the actual issued stock batch using its stable stock identifier.
+- Display Batch Number, Product Code, Brand, Description, and Bin.
+- Select or confirm the valid transaction unit.
+- Enter the consumed quantity.
+- Calculate the Base Quantity.
+- Validate the available WIP balance.
+- Save the consumption and deduct stock atomically.
+- Record timestamp and operator identity.
+
+A consumption entry must decrease WIP stock exactly once.
+
+Do not silently deduct the same quantity from both WIP and warehouse stock unless the verified business transaction explicitly requires both movements.
+
+### D5. Finished Goods pallet output
+
+Use `public.production_fg_output`.
+
+Each pallet entry must be linked to the production session.
+
+Automatically populate the associated:
+
+- Job Number
+- Product ID
+- Product Code
+- Brand
+- Description
+- Machine
+- Production ID
+
+Operators enter the actual pallet number, box range, unit, and produced quantity as supported by the existing schema.
+
+On initial creation, initialize:
+
+- `receipt_status = 'PENDING'`
+- `received_qty = 0`
+- `variation_qty = produced_qty`
+
+Generate a searchable pallet label containing the pallet number, box range, job, product, quantity remaining, unit, and receipt status.
+
+Producing a pallet does not automatically mean that it has been received into finished goods warehouse stock. Keep production output and warehouse receipt as separate business events.
+
+---
+
+## MODULE E — FINISHED GOODS RECEIPT
+
+Database sources: `public.fg_receipt`, `public.production_fg_output`, and `public.gfg`.
+
+### Pallet selector
+
+The receipt form must allow searching by pallet label, pallet number, Job Number, Product Code, or other relevant identifiers.
+
+By default, show only pallets where:
+
+`receipt_status IN ('PENDING', 'PARTIAL')`
+
+The selector must retrieve the correct production output record.
+
+When a pallet is selected, populate separate fields for:
+
+- Job Number
+- Product ID
+- Product Code
+- Brand
+- Description
+- Machine
+- Unit
+- Pallet Number
+- Box Number From
+- Box Number To
+- Produced Quantity
+- Previously Received Quantity
+- Remaining Quantity
+
+Allow permitted verification edits to pallet and box details.
+
+Do not combine Product Code, Brand, Description, and Quantity into a single data field.
+
+### Remaining quantity
+
+Calculate:
+
+`Remaining Quantity = Produced Quantity − Previously Received Quantity`
+
+Prefill the receipt quantity using the remaining quantity.
+
+Enforce the following validation:
+
+`Receipt Quantity > 0`
+
+`Receipt Base Quantity ≤ Remaining Base Quantity`
+
+For partial receipts:
+
+- Increase cumulative received quantity.
+- Recalculate the remaining quantity.
+- Set `receipt_status = 'PARTIAL'` while quantity remains.
+
+For fully received pallets:
+
+- Set the remaining quantity to zero.
+- Set `variation_qty = 0`.
+- Set `receipt_status = 'RECEIVED'`.
+
+Use the actual stored field names found in Supabase. Do not create circular calculations between produced, received, and remaining quantities.
+
+### GFG credit
+
+Only a successfully committed FG receipt should credit the appropriate finished goods inventory.
+
+The transaction must:
+
+1. Record the receipt.
+2. Update cumulative received quantity.
+3. Recalculate pallet receipt status.
+4. Increase GFG stock by the received quantity, in Base Units.
+5. Preserve job, pallet, product, and batch traceability.
+6. Roll back every change if any part of the operation fails.
+
+A receipt must never credit GFG stock twice.
+
+---
+
+## MODULE F — FINISHED GOODS STORAGE AND RETRIEVAL
+
+Database sources: `public.gfg`, `public.rack_master`, and the appropriate storage and transfer records.
+
+### GFG to bin
+
+Move received finished goods from the GFG staging stock to designated warehouse bins.
+
+Record the exact:
+
+- Product ID
+- Product Code
+- Brand
+- Description
+- Job Number
+- Pallet Number
+- Box Range
+- Source Location
+- Destination Bin
+- Base Quantity
+- Equivalent Secondary Quantity
+- Transaction User
+- Transaction Time
+
+Validate availability before moving stock.
+
+### Bin to GFG staging
+
+Allow authorized users to retrieve finished goods from warehouse bins into the GFG dispatch staging pool.
+
+A retrieval must:
+
+- Deduct quantity from the correct source location.
+- Credit the appropriate staging stock.
+- Retain the pallet, job, and product identity.
+- Support partial retrievals.
+- Update bin occupancy correctly.
+- Preserve the movement history.
+
+When a bin becomes empty, mark it as free if its configuration and active stock records confirm that status.
+
+### Finished goods returns
+
+External customer returns must go to the appropriate finished goods inventory workflow.
+
+Keep finished goods returns separate from raw material receipts in `public.wms`.
+
+Record the source dispatch or reference, product identity, returned quantity, condition or remarks where supported, and the authorized receiving user.
+
+Prevent returned stock from being dispatched again until it satisfies the applicable inventory and quality rules.
+
+---
+
+## MODULE G — CUSTOMER DISPATCH AND LOADING
+
+Database sources: `public.gfg_dispatch`, `public.gfg`, and `public.loading_master`.
+
+### Dispatch form
+
+Provide separate fields for:
+
+- Customer or delivery reference
+- Loading or vehicle reference
+- Job Number
+- Product ID
+- Product Code
+- Brand
+- Description
+- Pallet Number
+- Box Range, where applicable
+- Available Stock
+- Selected Unit
+- Dispatch Quantity
+- Base Equivalent Quantity
+- Dispatch Date
+- Remarks
+- Transaction User
+
+Use the actual existing customer and delivery master tables if available. Do not invent reference IDs.
+
+### Dispatch transaction
+
+1. Select available GFG stock.
+2. Confirm the product and pallet identity.
+3. Select the dispatch unit.
+4. Enter the dispatch quantity.
+5. Calculate the Base Quantity.
+6. Validate sufficient available stock.
+7. Link the transaction to its loading and delivery reference.
+8. Record the dispatch.
+9. Deduct the inventory atomically.
+10. Update applicable stock balances and pallet status.
+11. Generate a printable delivery note or packing-list view.
+
+Support the appropriate `FULL QTY`, `PARTIAL`, and `DISPATCHED` statuses only when those statuses reflect the actual quantity and pallet business rules.
+
+Do not allow a dispatch to exceed the available stock.
+
+Prevent simultaneous dispatches from causing negative stock.
+
+---
+
+# 7. CREATE ONE CONNECTED STOCK LEDGER
+
+Inventory must not rely on disconnected quantity calculations in separate screens.
+
+Create or improve a unified stock movement ledger. If the existing schema does not have an appropriate ledger, prepare a backward-compatible migration for one.
+
+Every stock-affecting event must produce a traceable movement record, including:
+
+- Purchase receipt
+- Internal bin transfer
+- Material issue to WIP
+- WIP consumption
+- FG warehouse receipt
+- GFG putaway
+- GFG retrieval
+- Customer dispatch
+- Customer return
+- Authorized stock adjustment, if supported
+
+Each movement should capture the relevant transaction reference, Product ID, stock location, batch or pallet, movement type, quantity in Base Units, timestamp, user, and source/destination references.
+
+Where possible, record the transaction's original entered quantity and unit as well.
+
+### Ledger rules
+
+- Internal transfers must conserve stock.
+- Issues reduce warehouse stock and increase the appropriate WIP stock.
+- Consumption reduces WIP stock.
+- FG production output does not credit GFG until a receipt is confirmed.
+- FG receipt credits GFG only once for the committed quantity.
+- GFG putaway and retrieval move stock between tracked locations without changing total enterprise stock.
+- Customer dispatch reduces the appropriate available finished goods stock.
+- Customer returns follow their defined receiving and stock status workflow.
+
+Use database transactions and constraints to enforce these rules. Design idempotency protection where repeated requests could duplicate stock movements.
+
+The movement ledger is the foundation for stock reports, audit history, reconciliation, and traceability.
+
+---
+
+# 8. PROFESSIONAL EXECUTIVE DASHBOARD
+
+Build a proper operational dashboard. It must be useful to factory management, production supervisors, storekeepers, and warehouse staff.
+
+The dashboard must show actual data from Supabase and must not display fabricated KPI values, example charts, or hard-coded machine statuses.
+
+## A. Global dashboard controls
+
+Provide compact filters for:
+
+- Today
+- Yesterday
+- This Week
+- This Month
+- Custom Date Range
+- Department
+- Machine
+- Brand
+- Product Code
+- Job Number
+- Warehouse or Bin, where applicable
+
+Date filters must apply consistently to the report or widget being viewed.
+
+Inventory KPIs should show current stock as of the present state or a clearly selected historical snapshot. Do not confuse current stock with the sum of transactions occurring during a selected period.
+
+## B. Main KPI cards
+
+At the top, show a small set of high-value metrics:
+
+1. Total Raw Material Stock.
+2. Total WIP Stock.
+3. Total Finished Goods Stock.
+4. Production Output for the Selected Period.
+5. Pending FG Pallet Receipts.
+6. Active Production Jobs.
+7. Machines Currently Running.
+8. Machines in Breakdown.
+9. Warehouse Bin Occupancy.
+10. Pending Dispatches, if the existing workflow supports this status.
+
+Use meaningful units, counts, and contextual comparisons.
+
+Do not add meaningless metrics just to fill dashboard space. If a metric cannot be calculated reliably because required data is missing, explain the limitation instead of showing a false zero.
+
+## C. Live machine monitoring
+
+Show a compact machine-monitoring panel with:
+
+- Machine
+- Department
+- Active Job Number
+- Product Code
+- Brand
+- Description
+- Current Status
+- Operator
+- Start Time
+- Breakdown Duration
+- Produced Quantity
+
+Use clear status indicators:
+
+- Green: Running
+- Amber: Pending
+- Red: Breakdown
+- Grey or neutral: Completed or Idle, where supported
+
+Show the time spent in the current state when its start timestamp is available.
+
+Selecting a machine must open the relevant machine or production detail view.
+
+## D. Warehouse overview
+
+Create a visual, interactive bin map showing actual rack and bin records.
+
+Include:
+
+- Total Configured Bins
+- Available Bins
+- Occupied Bins
+- Partially Occupied or Multi-Batch Bins
+- Capacity Utilization, only where real capacity data exists
+
+Allow users to search for Product Code, Brand, Batch Number, Job Number, or Pallet Number and highlight the matching storage locations.
+
+Clicking a bin must reveal its current stock and available actions.
+
+## E. Production analytics
+
+Provide clear, useful charts and tables for:
+
+- Production Output by Day
+- Production by Department
+- Production by Machine
+- Production by Job
+- Production by Product and Brand
+- Machine Breakdown and Downtime
+- RM Consumption versus FG Output
+- Pending, Partial, and Received FG Pallets
+- Production Output by Shift, where shift data exists
+
+Use actual records and consistent time filters.
+
+For RM consumption versus FG output, respect the different units and relevant conversion factors. Do not compare unconverted quantities as though they were equivalent.
+
+Do not claim manufacturing yield or efficiency unless the necessary inputs, outputs, units, and business formulas are available.
+
+## F. Inventory and stock analytics
+
+Provide stock reports for:
+
+- RM Warehouse Stock
+- WIP Stock
+- GFG Stock
+- Stock by Product Code
+- Stock by Brand
+- Stock by Batch
+- Stock by Bin
+- Stock by Job
+- Stock Movement History
+- Partial and Outstanding Pallets
+- Dispatch History
+- Stock Aging, when reliable dates exist
+
+Show Product Code, Brand, Description, Base Unit, Secondary Unit, Conversion Factor, Base Quantity, and equivalent Secondary Quantity as separate columns.
+
+Where financial cost data is available and authorized, allow stock valuation. Do not invent prices or present quantities as monetary values.
+
+## G. Pending actions
+
+Give users direct access to real outstanding work, such as:
+
+- Pending FG Receipts
+- Partially Received Pallets
+- Active Production Jobs
+- Machine Breakdowns
+- Available Material Batches
+- Stock Requiring Putaway
+- Pending Dispatch Work
+
+Only display categories that have a real supporting workflow and status in the database.
+
+Every KPI, chart, and pending-action item should be clickable where practical and lead to a filtered detail table.
+
+---
+
+# 9. DESIGN REQUIREMENTS — CLEAN, FAST, INDUSTRIAL
+
+The interface should look like a professional modern manufacturing ERP, not a cluttered admin template.
+
+### Visual direction
+
+- White or very light neutral background.
+- Restrained blue primary accent.
+- Dark, readable text.
+- Subtle borders and shadows.
+- Compact, consistent spacing.
+- Minimal decorative elements.
+- Small, clear status badges.
+- Consistent typography and field sizes.
+- Professional layouts optimized for desktop use.
+
+Avoid excessive colors, enormous dashboard cards, gradients everywhere, giant logos, oversized headings, unnecessary explanatory paragraphs, excessive icons, and decorative graphics that reduce usable workspace.
+
+### Application layout
+
+Create:
+
+1. A collapsible left navigation sidebar.
+2. A compact top bar with global search and permitted scanner input.
+3. A clean page title and small contextual actions.
+4. A main content area optimized for dense but readable tables.
+5. Detail panels or drawers for viewing and editing individual records.
+6. Consistent notifications for success and error states.
+
+### Data-table rules
+
+Use separate columns. For example:
+
+| Product Code | Brand | Description | Base Unit | Secondary Unit | Factor | Base Balance | Secondary Balance |
+|---|---|---|---|---|---:|---:|---:|
+| Actual data | Actual data | Actual data | PCS | CTN | 250 | 1,000 | 4 |
+
+This table is only a design illustration, not database data.
+
+Never collapse the core product identity into a label such as `CODE - BRAND - DESCRIPTION` and then use that label as the only visible product information.
+
+Provide practical:
+
+- Sorting
+- Pagination
+- Search
+- Filters
+- Column visibility
+- Sensible column widths
+- Sticky headers
+- Export to CSV or Excel, where appropriate
+- Row actions based on permissions
+
+Avoid loading the entire database into the browser to populate a large table. Use server-side filtering, sorting, and pagination.
+
+### Forms and interactions
+
+Make forms compact and logically grouped.
+
+Automatically populate linked fields after selection.
+
+Disable invalid selections rather than allowing users to save incorrect relationships.
+
+Display field-specific validation errors.
+
+Use confirmation dialogs for consequential operations such as stock issues, transfers, FG receipt, and dispatch.
+
+Popovers and menus should close appropriately when the user clicks outside them. Do not let drawers, menus, or modals prevent users from returning to edit a record.
+
+Preserve unsaved input when a temporary panel closes, when safe to do so.
+
+---
+
+# 10. DATABASE RELATIONSHIPS AND DATA CONSISTENCY
+
+Inspect and implement the correct relationships across the entire ERP.
+
+Expected relationships include:
+
+- `product_master` → WMS stock
+- `product_master` → WIP stock
+- `product_master` → Production Entry
+- `product_master` → Production FG Output
+- `product_master` → GFG stock
+- `product_master` → GFG Dispatch
+- WMS stock → Bin location
+- WMS stock → Material Issue
+- Material Issue/WIP stock → Production RM Consumption
+- Production Entry → Production RM Consumption
+- Production Entry → Production FG Output
+- Production FG Output → FG Receipt
+- FG Receipt → GFG inventory movement
+- GFG stock → Bin putaway and retrieval
+- GFG stock → GFG Dispatch
+- GFG Dispatch → Loading or delivery reference
+- Job Number → the relevant production, material, and dispatch records
+
+These are conceptual relationships. Confirm the actual foreign keys and identifiers in Supabase before implementing them.
+
+### Strict integrity requirements
+
+- Every product-linked transaction must use the correct Product ID.
+- Product Code plus Brand must remain unambiguous when Product Codes are duplicated.
+- Every stock-affecting transaction must have a consistent Base Quantity.
+- No transaction may produce negative available stock.
+- No production output may be received twice beyond its remaining quantity.
+- Every stock deduction must have a corresponding business transaction.
+- A transfer must not create or destroy stock.
+- A failed stock transaction must roll back all related changes.
+- Avoid orphan records.
+- Avoid duplicate pallet receipt credits.
+- Do not recalculate or overwrite historical transactions simply because a product master was edited.
+- Maintain a traceable link between every downstream transaction and its source record.
+
+Where current data contains broken references or inconsistent balances, report them and provide a reconciliation approach instead of silently changing stock values.
+
+---
+
+# 11. SECURITY AND USER ACCESS
+
+Inspect the existing authentication and authorization setup before changing it.
+
+Implement or preserve role- and permission-based access for relevant actions, including:
+
+- View
+- Add
+- Edit
+- Delete, where permitted
+- Print
+- Stock Issue
+- Bin Transfer
+- FG Receipt
+- Dispatch
+- Reports
+- Data Export
+- Administrative configuration
+
+Enforce authorization in the database and trusted server-side operations, not only by hiding frontend buttons.
+
+Use Row Level Security for tables exposed through Supabase APIs.
+
+Do not expose database secrets or privileged credentials in the client application.
+
+Maintain audit information for important transactions, including the user, timestamp, transaction reference, and affected stock records. Preserve any existing audit mechanism.
+
+Do not give every user unrestricted access merely to make the app easier to build.
+
+---
+
+# 12. PERFORMANCE AND RELIABILITY
+
+The ERP should remain responsive with large manufacturing datasets and increasing transaction volumes.
+
+Implement:
+
+- Server-side filtering and pagination.
+- Indexed joins and search fields.
+- Efficient queries for current balances.
+- Appropriate unique and foreign-key constraints.
+- Targeted Realtime subscriptions.
+- Debounced search.
+- Lazy loading for large detail views.
+- Shared query and data-access utilities.
+- Sensible caching with reliable invalidation.
+- Controlled refresh of affected screens after transactions.
+
+Inspect query plans and existing indexes when a query is slow.
+
+Avoid repeated full-table queries, unnecessary rerenders, duplicate subscriptions, and unnecessary network requests.
+
+Do not keep a separate local inventory balance that can diverge from PostgreSQL.
+
+After a successful stock transaction, refresh or reconcile the affected data from the authoritative database. If a request fails, show the error and do not display the operation as successful.
+
+---
+
+# 13. REQUIRED TESTING
+
+Write tests for both business logic and complete transaction flows.
+
+### Product identity
+
+- Duplicate Product Codes under different Brands.
+- Product selection by barcode.
+- Correct Product ID retained after selection.
+- Correct description and unit population.
+- Missing or invalid product identity.
+
+### Unit conversion
+
+- Base Unit quantity.
+- Secondary Unit quantity.
+- Missing Secondary Unit.
+- Identical Base and Secondary Units.
+- Conversion Factor equal to one.
+- Invalid Conversion Factor.
+- Fractional conversion.
+- Repeated edits to quantity without circular updates.
+
+### Stock transactions
+
+- Receipt initialization.
+- Partial material issue.
+- Full material issue.
+- Bin-to-bin transfer.
+- WIP consumption.
+- Partial FG receipt.
+- Final FG receipt.
+- GFG putaway.
+- Partial retrieval.
+- Customer dispatch.
+- Customer returns.
+- Simultaneous stock deductions.
+- Duplicate submission.
+- Failed transaction rollback.
+
+### Production
+
+- Production status changes.
+- Breakdown remarks validation.
+- Production output totals.
+- Pallet quantity calculations.
+- Pending-to-partial-to-received status progression.
+
+### Dashboard
+
+- KPI calculations against database records.
+- Date filters.
+- Machine and department filters.
+- Product and Brand filters.
+- Bin map status.
+- Navigation from KPI to filtered details.
+
+Verify that the dashboard reflects committed transactions and does not use placeholder figures.
+
+Use isolated test data for automated testing. Never run destructive tests against production records.
+
+---
+
+# 14. IMPLEMENTATION ORDER
+
+Execute the rebuild in the following sequence.
+
+**Phase 1 — Audit**
+
+Inspect the existing codebase, Supabase schema, authentication, dependencies, and current data relationships.
+
+**Phase 2 — Data model**
+
+Document the actual tables, primary keys, foreign keys, quantity fields, statuses, and business relationships. Prepare required safe SQL migrations.
+
+**Phase 3 — ERP foundations**
+
+Implement the shared Supabase data-access layer, error handling, product selector, unit conversion engine, permissions, and stock movement transaction services.
+
+**Phase 4 — Inventory**
+
+Build product lookup, raw material receipt, batch labels, rack/bin management, transfers, and material issue.
+
+**Phase 5 — Manufacturing**
+
+Build production entry, machine status, RM consumption, and FG pallet output.
+
+**Phase 6 — Finished goods**
+
+Build FG receipt, partial receipt calculation, GFG stock credit, putaway, retrieval, returns, dispatch, and loading integration.
+
+**Phase 7 — Dashboard and reporting**
+
+Build real-time operational KPIs, production monitoring, warehouse visualization, analytics, stock reports, and traceability views.
+
+**Phase 8 — Verification**
+
+Run tests, verify database relationships, validate unit conversions, check stock integrity, inspect errors, and fix broken interactions.
+
+Do not create eight isolated mini-applications. They are parts of one ERP and must reuse shared business logic and the same source of truth.
+
+---
+
+# 15. FINAL ACCEPTANCE CRITERIA
+
+The rebuild is not complete until the following works end-to-end:
+
+1. Selecting a product loads its correct Product Code, Brand, Description, and units into distinct fields.
+2. Duplicate Product Codes belonging to different Brands remain separate products.
+3. Unit selection changes the quantity-input behavior correctly.
+4. Unit conversion produces consistent Base Quantities and Secondary Quantities.
+5. Receiving raw materials creates the correct stock balance and traceable batch.
+6. Bin transfer moves stock without changing the total stock quantity.
+7. Material issue deducts stock from the correct source and credits the appropriate WIP stock.
+8. Production consumption deducts the correct WIP quantity.
+9. Production creates identifiable FG pallets.
+10. FG receipt supports partial quantities and automatically calculates the remaining quantity and status.
+11. Every confirmed FG receipt credits GFG stock exactly once.
+12. Putaway and retrieval maintain correct warehouse location balances.
+13. Customer dispatch deducts the correct finished goods stock.
+14. All affected modules display the updated database records.
+15. The dashboard displays accurate KPIs and useful drill-down reports.
+16. Every important stock movement has a traceable transaction history.
+17. Invalid quantities, unauthorized actions, and duplicate transactions are rejected.
+18. Existing valid data remains intact.
+19. The interface is clean, fast, compact, and professional.
+20. No essential functionality depends on hard-coded mock data or disconnected frontend-only state.
+
+At completion, provide:
+
+- A summary of what was implemented.
+- The final module and navigation structure.
+- The verified database relationships.
+- SQL migration files and any steps requiring manual execution.
+- The transaction functions, validation rules, and stock calculation logic implemented.
+- Tests performed and their results.
+- Any remaining blockers or features that could not be verified.
+
+Be precise about what is complete and what is not. Do not claim that Supabase changes, deployment, or tests succeeded unless their results were actually verified.
+
+## FINAL DIRECTIVE
+
+Build JTRONE6 Lite as a real, unified manufacturing ERP.
+
+Prioritize **data integrity, correct product identity, accurate quantities, connected workflows, stock traceability, operational speed, and a clean professional interface** over decorative design or unnecessary features.
+
+Use the existing Supabase database as the source of truth, inspect before modifying, make the changes safely, and ensure that every module works with the others from product selection through final customer dispatch.
