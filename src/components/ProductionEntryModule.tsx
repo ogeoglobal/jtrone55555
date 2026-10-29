@@ -9,12 +9,8 @@ import {
   Layers,
   PackageCheck,
   Clock,
-  AlertTriangle,
   Wrench,
-  FileSpreadsheet,
   MessageSquare,
-  Printer,
-  RefreshCw,
 } from 'lucide-react';
 import { useErpData } from '../lib/supabase';
 import {
@@ -22,7 +18,7 @@ import {
   lookupWipByBatchScan,
   validateRmConsumptionRoll,
 } from '../lib/triggers';
-import { ProductionEntryRow } from '../types/database';
+import { JobFalReportRow, ProductionEntryRow } from '../types/database';
 import { ScannerInput } from './ScannerInput';
 import { SyncedTable } from './SyncedTable';
 import {
@@ -64,7 +60,7 @@ const KNOWN_PROD_ENTRY_COLS = [
   'Brand',
 ];
 
-const SHOPFLOOR_SESSION_KEY = 'jtrone6_shopfloor_session_v1';
+const SHOPFLOOR_SESSION_KEY = 'jtrone6_shopfloor_session_v2';
 const ENTERPRISE_STORAGE_KEY = 'jtrone6_lite_enterprise_records_v1';
 
 interface DraftRmRoll {
@@ -102,6 +98,32 @@ interface ProductionSpecificationRecipe {
   scrap_tolerance_pct: number;
 }
 
+function inferJobDepartment(job: JobFalReportRow): string {
+  const code = String(job.part_no || '').toUpperCase();
+  const desc = String(job.des || '').toUpperCase();
+  if (
+    code.startsWith('ALU') ||
+    code.startsWith('AF') ||
+    code.startsWith('CLF') ||
+    code.startsWith('MC') ||
+    desc.includes('FOIL') ||
+    desc.includes('CLING') ||
+    desc.includes('CONT LID')
+  ) {
+    return 'ALUMINIUM & CLING FILM';
+  }
+  if (code.startsWith('STR') || desc.includes('STRAW')) {
+    return 'STRAW';
+  }
+  if (code.startsWith('CP') || desc.includes('PLATE')) {
+    return 'THERMOFORMING';
+  }
+  if (code.startsWith('INJ')) {
+    return 'INJECTION';
+  }
+  return 'PAPER BAG';
+}
+
 function loadEnterprisePallets(): ProductionFgPalletRow[] {
   try {
     const raw = localStorage.getItem(ENTERPRISE_STORAGE_KEY);
@@ -134,10 +156,10 @@ function loadEnterprisePallets(): ProductionFgPalletRow[] {
       brand: 'MAWJAN',
       Description: 'SEVEN PB MAWJAN WTH 30X18X33.5CM 250PCS',
       description: 'SEVEN PB MAWJAN WTH 30X18X33.5CM 250PCS',
-      Machine: 'STCRDT02',
-      machine: 'STCRDT02',
-      Department: 'STRAW',
-      department: 'STRAW',
+      Machine: 'PM15210042',
+      machine: 'PM15210042',
+      Department: 'PAPER BAG',
+      department: 'PAPER BAG',
       Pallet_No: 'Pallet 1',
       pallet_no: 'Pallet 1',
       Box_From: 1,
@@ -157,8 +179,8 @@ function loadEnterprisePallets(): ProductionFgPalletRow[] {
       receipt_status: 'RECEIVED',
       pallet_label: 'Pallet 1 | Boxes 1-2 | Job #180720 | 02PCBWTH301833MAWJAN | 500 PCS | CLOSED_FULL',
       LABEL: 'Pallet 1 | Boxes 1-2 | Job #180720 | 02PCBWTH301833MAWJAN | 500 PCS | CLOSED_FULL',
-      Operator: 'HPUQ0046',
-      operator: 'HPUQ0046',
+      Operator: 'HPD20322',
+      operator: 'HPD20322',
       Timestamp: '2026-10-26T00:14:52+00:00',
     },
     {
@@ -283,7 +305,7 @@ export const ProductionEntryModule: React.FC<{
   const isAuthorizedAdmin =
     currentUser.role === 'SUPERADMIN' || currentUser.role === 'ADMIN';
 
-  // Persisted Shop-Floor Workstation Context (Module 1 & 4)
+  // Persisted Shop-Floor Workstation Context
   const savedSession = useMemo(() => {
     try {
       const raw = localStorage.getItem(SHOPFLOOR_SESSION_KEY);
@@ -311,15 +333,16 @@ export const ProductionEntryModule: React.FC<{
   const [operatorId, setOperatorId] = useState<string>(
     savedSession?.operatorId || 'HPD20394'
   );
-  const [supportingCrew, setSupportingCrew] = useState<string[]>(['HELPER-01']);
-  const [jobNo, setJobNo] = useState<number>(savedSession?.jobNo || 180657);
+  const [jobNo, setJobNo] = useState<number>(savedSession?.jobNo || 2604103);
   const [scrapQty, setScrapQty] = useState<string>('0');
-  const [rejectedQty, setRejectedQty] = useState<string>('0');
+  const [rejectedQty] = useState<string>('0');
   const [balanceRollQty, setBalanceRollQty] = useState<string>('0');
   const [remarks, setRemarks] = useState<string>('');
-  const [handoverNotes, setHandoverNotes] = useState<string>('');
 
-  // Production Spec Recipe State (Module 2.2)
+  // Active Sub-Module Tab inside Left Workstation Panel
+  const [activeSubPanel, setActiveSubPanel] = useState<'PALLETS' | 'RM' | 'DOWNTIME'>('PALLETS');
+
+  // Production Spec Recipe State
   const [isSpecEditorOpen, setIsSpecEditorOpen] = useState<boolean>(false);
   const [specRecipe, setSpecRecipe] = useState<ProductionSpecificationRecipe>({
     spec_version: 'v2.4-IND',
@@ -396,37 +419,6 @@ export const ProductionEntryModule: React.FC<{
   const [hasEditedForm, setHasEditedForm] = useState<boolean>(false);
   const [extraValues, setExtraValues] = useState<Record<string, any>>({});
 
-  // Persist workstation context
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        SHOPFLOOR_SESSION_KEY,
-        JSON.stringify({
-          department,
-          machineId,
-          shift,
-          operatorId,
-          jobNo,
-        })
-      );
-    } catch {
-      // ignore
-    }
-  }, [department, machineId, shift, operatorId, jobNo]);
-
-  // Listen for pallet updates from Warehouse FG Receipt
-  useEffect(() => {
-    const refresh = () => setAllPallets(loadEnterprisePallets());
-    window.addEventListener('jtrone6-enterprise-records-updated', refresh);
-    return () => window.removeEventListener('jtrone6-enterprise-records-updated', refresh);
-  }, []);
-
-  useEffect(() => {
-    const isDirty =
-      hasEditedForm || childRolls.length > 0 || remarks.trim().length > 0;
-    onDirtyChange?.(isDirty);
-  }, [hasEditedForm, childRolls.length, remarks, onDirtyChange]);
-
   const getColLabel = (colName: string, fallback: string) => {
     const resolved = resolveColumnDisplayLabel(
       'production_entry',
@@ -476,12 +468,13 @@ export const ProductionEntryModule: React.FC<{
         String(department || '').toUpperCase()
     );
     const list = filtered.length > 0 ? filtered : machineMaster;
-    return list.map((m) => ({
-      'Machine ID': m['Machine ID'],
-      label: m['Machine Name']
-        ? `${m['Machine ID']} — ${m['Machine Name']}`
-        : m['Machine ID'],
-    }));
+    return list.map((m) => {
+      const desc = m['Machine Name'] || m['Machine Description'] || '';
+      return {
+        'Machine ID': m['Machine ID'],
+        label: desc ? `${m['Machine ID']} — ${desc}` : m['Machine ID'],
+      };
+    });
   }, [machineMaster, department]);
 
   const deptOperators = useMemo(() => {
@@ -492,11 +485,80 @@ export const ProductionEntryModule: React.FC<{
     return filtered.length > 0 ? filtered : employeeMaster;
   }, [employeeMaster, department]);
 
+  const deptJobs = useMemo(() => {
+    const filtered = jobFalReport.filter(
+      (j) => inferJobDepartment(j).toUpperCase() === String(department || '').toUpperCase()
+    );
+    return filtered.length > 0 ? filtered : jobFalReport;
+  }, [jobFalReport, department]);
+
+  // Keep Machine, Operator, and Active Job Order strictly synchronized with selected Department
+  useEffect(() => {
+    if (
+      deptMachines.length > 0 &&
+      !deptMachines.some((m) => m['Machine ID'] === machineId)
+    ) {
+      setMachineId(deptMachines[0]['Machine ID']);
+    }
+    if (
+      deptOperators.length > 0 &&
+      !deptOperators.some((op) => op['Employee ID'] === operatorId)
+    ) {
+      setOperatorId(deptOperators[0]['Employee ID']);
+    }
+    if (
+      deptJobs.length > 0 &&
+      !deptJobs.some((j) => Number(j.doc_no) === Number(jobNo))
+    ) {
+      setJobNo(Number(deptJobs[0].doc_no));
+    }
+  }, [department, deptMachines, deptOperators, deptJobs, machineId, operatorId, jobNo]);
+
+  // Persist workstation context
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        SHOPFLOOR_SESSION_KEY,
+        JSON.stringify({
+          department,
+          machineId,
+          shift,
+          operatorId,
+          jobNo,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [department, machineId, shift, operatorId, jobNo]);
+
+  // Listen for pallet updates from Warehouse FG Receipt
+  useEffect(() => {
+    const refresh = () => setAllPallets(loadEnterprisePallets());
+    window.addEventListener('jtrone6-enterprise-records-updated', refresh);
+    return () => window.removeEventListener('jtrone6-enterprise-records-updated', refresh);
+  }, []);
+
+  useEffect(() => {
+    const isDirty =
+      hasEditedForm || childRolls.length > 0 || remarks.trim().length > 0;
+    onDirtyChange?.(isDirty);
+  }, [hasEditedForm, childRolls.length, remarks, onDirtyChange]);
+
   const selectedJob = useMemo(
     () =>
+      deptJobs.find((j) => Number(j.doc_no) === Number(jobNo)) ||
       jobFalReport.find((j) => Number(j.doc_no) === Number(jobNo)) ||
+      deptJobs[0] ||
       jobFalReport[0],
-    [jobFalReport, jobNo]
+    [deptJobs, jobFalReport, jobNo]
+  );
+
+  const selectedOperatorObj = useMemo(
+    () =>
+      employeeMaster.find((e) => e['Employee ID'] === operatorId) ||
+      deptOperators[0],
+    [employeeMaster, deptOperators, operatorId]
   );
 
   // Filter WIP Batches strictly to available balance > 0
@@ -542,7 +604,7 @@ export const ProductionEntryModule: React.FC<{
     [allPallets]
   );
 
-  // Automated Rollup Counters (Module 4.1)
+  // Automated Rollup Counters
   const totalProducedQtyRollup = useMemo(() => {
     const sessionPallets = allPallets.filter(
       (p) =>
@@ -614,7 +676,7 @@ export const ProductionEntryModule: React.FC<{
     setRollScan('');
   };
 
-  // Module 4.3 — Add Fresh Pallet OR Continue Partial Pallet (`OPEN_PARTIAL` -> `CLOSED_FULL`)
+  // Add Fresh Pallet OR Continue Partial Pallet (`OPEN_PARTIAL` -> `CLOSED_FULL`)
   const handleLogPalletOutput = () => {
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -632,7 +694,7 @@ export const ProductionEntryModule: React.FC<{
       existingPallets: allPallets,
       productionId: sessionProductionId,
       jobNo: selectedJob?.doc_no || jobNo,
-      productCode: selectedJob?.part_no || 'CF451P5KGHP',
+      productCode: selectedJob?.part_no || 'ALU-FOIL-4511',
       brand: selectedJob?.suppl || 'HOTPACK',
       description: selectedJob?.des || 'MANUFACTURED FINISHED GOODS',
       department: String(department),
@@ -656,7 +718,7 @@ export const ProductionEntryModule: React.FC<{
 
     if (palletEntryMode === 'CONTINUE_PARTIAL' && result.createdOrUpdatedMasterPallet) {
       setSuccessMsg(
-        `Continued ${result.createdOrUpdatedMasterPallet.Pallet_No}: Cumulative Qty = ${result.createdOrUpdatedMasterPallet.produced_qty} ${result.createdOrUpdatedMasterPallet.Unit} (Status: ${result.createdOrUpdatedMasterPallet.pallet_status}).`
+        `Continued ${result.createdOrUpdatedMasterPallet.Pallet_No}: Cumulative Qty = ${result.createdOrUpdatedMasterPallet.produced_qty} ${result.createdOrUpdatedMasterPallet.Unit} (${result.createdOrUpdatedMasterPallet.pallet_status}).`
       );
       setPalletEntryMode('FRESH');
       setExistingPalletRef('');
@@ -664,11 +726,10 @@ export const ProductionEntryModule: React.FC<{
       setSuccessMsg(
         `Logged ${result.createdOrUpdatedMasterPallet.Pallet_No} (${qtyNum} ${result.createdOrUpdatedMasterPallet.Unit}) as ${targetPalletStatus}.${
           targetPalletStatus === 'OPEN_PARTIAL'
-            ? ' Hidden from Warehouse FG Receipt until closed.'
-            : ' Ready in Warehouse FG Receipt queue!'
+            ? ' Retained on floor until closed.'
+            : ' Released to Warehouse FG Receipt queue!'
         }`
       );
-      // Advance box numbers for next pallet
       setBoxFrom(String(bTo + 1));
       setBoxTo(String(bTo + (specRecipe.boxes_per_pallet || 20)));
     }
@@ -687,7 +748,9 @@ export const ProductionEntryModule: React.FC<{
     });
     setAllPallets(next);
     saveEnterprisePallets(next);
-    setSuccessMsg(`Pallet ${palletUid} flipped from OPEN_PARTIAL to CLOSED_FULL and released to Warehouse FG Receipt queue.`);
+    setSuccessMsg(
+      `Pallet ${palletUid} marked CLOSED_FULL and released to Warehouse FG Receipt queue.`
+    );
   };
 
   const handleAddDowntime = () => {
@@ -717,7 +780,8 @@ export const ProductionEntryModule: React.FC<{
       return;
     }
 
-    const finalFgQty = totalProducedQtyRollup > 0 ? totalProducedQtyRollup : Number(palletProducedQty) || 0;
+    const finalFgQty =
+      totalProducedQtyRollup > 0 ? totalProducedQtyRollup : Number(palletProducedQty) || 0;
     if (finalFgQty <= 0) {
       setErrorMsg('Total Produced Qty must be greater than 0.');
       return;
@@ -726,14 +790,15 @@ export const ProductionEntryModule: React.FC<{
     const syncedPayload = syncProductionForeignKeys(
       {
         'Production Date': new Date().toISOString().slice(0, 10),
-        Usermail: currentUser.email || 'sayooj.k@hotpackglobal.com',
+        Usermail: currentUser.usermail || 'sayooj.k@hotpackglobal.com',
         Status: status,
         SHIFT: shift,
         Department: department,
         Machine: machineId,
         Operator: operatorId,
-        'Job Number': Number(jobNo),
-        'Product Code': selectedJob?.part_no || 'UNKNOWN',
+        'Job Number': Number(selectedJob?.doc_no || jobNo),
+        'Product Code': selectedJob?.part_no || 'ALU-FOIL-4511',
+        Brand: selectedJob?.suppl || 'HOTPACK',
         Description: selectedJob?.des || '',
         Unit: selectedJob?.unit || 'CTN',
         Qty: finalFgQty,
@@ -758,7 +823,6 @@ export const ProductionEntryModule: React.FC<{
     setChildRolls([]);
     setHasEditedForm(false);
     setRemarks('');
-    // Generate fresh session ID for next run
     setSessionProductionId(`PRD-${Date.now().toString(36).slice(-5).toUpperCase()}`);
     onDirtyChange?.(false);
 
@@ -766,7 +830,7 @@ export const ProductionEntryModule: React.FC<{
       setSuccessMsg('Queued in Approval Master.');
     } else {
       setSuccessMsg(
-        `Committed Production Session ${syncedPayload.production_id} (${finalFgQty} ${selectedJob?.unit || 'CTN'}) with synchronized ID / production_id / job_entry_uid.`
+        `Saved Production Session ${syncedPayload.production_id}: ${finalFgQty} ${selectedJob?.unit || 'CTN'} of ${selectedJob?.part_no}.`
       );
     }
   };
@@ -776,26 +840,37 @@ export const ProductionEntryModule: React.FC<{
     : '';
 
   return (
-    <div className="space-y-3 h-[calc(100vh-92px)] overflow-y-auto pr-1">
-      {/* Top Workstation & Department/Machine Picker Bar + Live Rollup KPIs (Modules 1, 2 & 4) */}
-      <div className="bg-slate-900 text-white rounded-xl p-3.5 shadow-sm border border-slate-800 space-y-3">
+    <div className="space-y-3.5 h-[calc(100vh-92px)] overflow-y-auto pr-1">
+      {/* Top Workstation Context Header + Clean Live KPI Strip */}
+      <div className="bg-slate-900 text-white rounded-xl p-3.5 shadow-xs border border-slate-800 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             <div className="p-2 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-400">
               <Factory className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-bold">
-                  JTRONE6 MES WORKSTATION
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold">
+                  MES Shop-Floor Workstation
                 </span>
-                <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[10px] text-emerald-400">
-                  PK Sync: ID = production_id = job_entry_uid = {sessionProductionId}
+                <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[10px] text-emerald-400 font-semibold">
+                  Session #{sessionProductionId}
                 </span>
+                {selectedJob && (
+                  <span className="px-2 py-0.5 rounded bg-blue-950/80 border border-blue-700/60 font-mono text-[10px] text-blue-300 font-semibold">
+                    Job #{selectedJob.doc_no} • {selectedJob.part_no}
+                  </span>
+                )}
               </div>
-              <h2 className="text-sm font-bold text-white">
+              <h2 className="text-sm font-bold text-white mt-0.5">
                 {department} • Machine <span className="font-mono text-amber-300">{machineId}</span> •{' '}
                 <span>{shift}</span>
+                {selectedOperatorObj && (
+                  <span className="text-slate-400 font-normal text-xs">
+                    {' '}
+                    • {selectedOperatorObj['EMPLOYEE NAME']}
+                  </span>
+                )}
               </h2>
             </div>
           </div>
@@ -804,10 +879,10 @@ export const ProductionEntryModule: React.FC<{
             <button
               type="button"
               onClick={() => setIsSpecEditorOpen((prev) => !prev)}
-              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
             >
               <Wrench className="w-3.5 h-3.5 text-amber-400" />
-              <span>Prod Spec ({specRecipe.spec_version})</span>
+              <span>Spec Recipe ({specRecipe.spec_version})</span>
             </button>
             {isAuthorizedAdmin && openInStudioHandler && (
               <button
@@ -816,7 +891,7 @@ export const ProductionEntryModule: React.FC<{
                   openInStudioHandler('production_entry', 'VIEW-PRODUCTION-ENTRY')
                 }
                 data-testid="configure-production-entry-btn"
-                className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1 cursor-pointer"
               >
                 <Sliders className="w-3.5 h-3.5" />
                 <span>Configure View</span>
@@ -825,11 +900,11 @@ export const ProductionEntryModule: React.FC<{
           </div>
         </div>
 
-        {/* 6 Live Automated Rollup Gauges */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
+        {/* 6 Live Operational KPIs with Clean Human Labels */}
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs">
           <div className="bg-slate-800/90 border border-slate-700/80 rounded-lg p-2.5">
-            <div className="text-[10px] uppercase text-slate-400 font-semibold">
-              TOTAL_PRODUCED_QTY
+            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+              Total Produced
             </div>
             <div className="text-base font-mono font-extrabold text-emerald-400 mt-0.5">
               {totalProducedQtyRollup.toLocaleString()}{' '}
@@ -840,8 +915,8 @@ export const ProductionEntryModule: React.FC<{
           </div>
 
           <div className="bg-slate-800/90 border border-slate-700/80 rounded-lg p-2.5">
-            <div className="text-[10px] uppercase text-slate-400 font-semibold">
-              RM Used Qty (Rollup)
+            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+              RM Consumed
             </div>
             <div className="text-base font-mono font-extrabold text-blue-400 mt-0.5">
               {parentSummaries['Used Qty'].toLocaleString()}{' '}
@@ -850,13 +925,15 @@ export const ProductionEntryModule: React.FC<{
           </div>
 
           <div className="bg-slate-800/90 border border-slate-700/80 rounded-lg p-2.5">
-            <div className="text-[10px] uppercase text-slate-400 font-semibold">
-              CLOSED_FULL Pallets
+            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+              Closed Full Pallets
             </div>
             <div className="text-base font-mono font-extrabold text-white mt-0.5">
               {
                 allPallets.filter(
-                  (p) => !p.is_shift_contribution_only && (p.pallet_status || 'CLOSED_FULL') === 'CLOSED_FULL'
+                  (p) =>
+                    !p.is_shift_contribution_only &&
+                    (p.pallet_status || 'CLOSED_FULL') === 'CLOSED_FULL'
                 ).length
               }{' '}
               <span className="text-[10px] text-emerald-400 font-normal">Ready for WMS</span>
@@ -864,8 +941,8 @@ export const ProductionEntryModule: React.FC<{
           </div>
 
           <div className="bg-slate-800/90 border border-slate-700/80 rounded-lg p-2.5">
-            <div className="text-[10px] uppercase text-slate-400 font-semibold">
-              OPEN_PARTIAL Pallets
+            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+              Open Partial Pallets
             </div>
             <div className="text-base font-mono font-extrabold text-amber-400 mt-0.5">
               {openPartialPalletsForJob.length}{' '}
@@ -874,8 +951,8 @@ export const ProductionEntryModule: React.FC<{
           </div>
 
           <div className="bg-slate-800/90 border border-slate-700/80 rounded-lg p-2.5">
-            <div className="text-[10px] uppercase text-slate-400 font-semibold">
-              Scrap / Tolerance
+            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+              Scrap Rate
             </div>
             <div
               className={`text-base font-mono font-extrabold mt-0.5 ${
@@ -892,8 +969,8 @@ export const ProductionEntryModule: React.FC<{
           </div>
 
           <div className="bg-slate-800/90 border border-slate-700/80 rounded-lg p-2.5">
-            <div className="text-[10px] uppercase text-slate-400 font-semibold">
-              BREAKDOWN_TIME
+            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+              Machine Downtime
             </div>
             <div className="text-base font-mono font-extrabold text-amber-300 mt-0.5">
               {totalDowntimeMinutes} <span className="text-xs font-normal text-slate-400">mins</span>
@@ -901,7 +978,7 @@ export const ProductionEntryModule: React.FC<{
           </div>
         </div>
 
-        {/* Collapsible Production Specification Recipe Drawer (PROD SPEC ENTRY) */}
+        {/* Collapsible Production Specification Recipe Drawer */}
         {isSpecEditorOpen && (
           <div className="p-3 rounded-lg bg-slate-800 border border-slate-700 grid grid-cols-2 sm:grid-cols-7 gap-2.5 text-xs">
             <div>
@@ -989,18 +1066,19 @@ export const ProductionEntryModule: React.FC<{
       </div>
 
       {/* Main Two-Column Shop-Floor Execution Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left 6 Columns: Parent Production Session + Child Sub-Module A (RM Consumption) + Child Sub-Module B (FG Pallets) */}
-        <div className="lg:col-span-6 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left 6 Columns: Structured Workstation Assignment + Tabbed Execution Sub-Modules */}
+        <div className="lg:col-span-6">
           <div
             className={`bg-white rounded-xl border shadow-xs overflow-hidden ${
-              isDesignMode ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/80'
+              isDesignMode ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/90'
             }`}
           >
-            <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+            {/* Card Header */}
+            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                  1. Parent Session & Workstation Assignment
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                  Workstation & Active Job Setup
                 </span>
                 <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold">
                   {sessionProductionId}
@@ -1012,10 +1090,10 @@ export const ProductionEntryModule: React.FC<{
                     key={st}
                     type="button"
                     onClick={() => setShiftStatus(st)}
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
                       shiftStatus === st
                         ? 'bg-slate-900 text-amber-400'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
                     }`}
                   >
                     {st}
@@ -1025,17 +1103,17 @@ export const ProductionEntryModule: React.FC<{
             </div>
 
             <form onSubmit={handleSubmit} className="p-4 space-y-4">
-              {/* Row 1: Job Status & Shift */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Row 1: Run Status & Shift Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div
                   data-erp-table="production_entry"
                   data-erp-column="Status"
                   data-erp-view="VIEW-PRODUCTION-ENTRY"
-                  className={designFieldClass}
+                  className={`sm:col-span-7 ${designFieldClass}`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-                      {getColLabel('Status', 'Machine / Job Status')}
+                      {getColLabel('Status', 'Run Status')}
                     </label>
                     {isAuthorizedAdmin && (
                       <button
@@ -1063,9 +1141,9 @@ export const ProductionEntryModule: React.FC<{
                           setStatus(st as ProductionEntryRow['Status']);
                           setHasEditedForm(true);
                         }}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all truncate cursor-pointer ${
                           status === st
-                            ? 'bg-blue-600 text-white border-blue-600'
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
@@ -1079,7 +1157,7 @@ export const ProductionEntryModule: React.FC<{
                   data-erp-table="production_entry"
                   data-erp-column="SHIFT"
                   data-erp-view="VIEW-PRODUCTION-ENTRY"
-                  className={designFieldClass}
+                  className={`sm:col-span-5 ${designFieldClass}`}
                 >
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
                     {getColLabel('SHIFT', 'Shift')}
@@ -1093,7 +1171,7 @@ export const ProductionEntryModule: React.FC<{
                           setShift(sh);
                           setHasEditedForm(true);
                         }}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all truncate cursor-pointer ${
                           shift === sh
                             ? 'bg-slate-900 text-white border-slate-900'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -1106,11 +1184,11 @@ export const ProductionEntryModule: React.FC<{
                 </div>
               </div>
 
-              {/* Row 2: Department -> Machine -> Operator Picker */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Row 2: Department & Machine Line (2-column generous layout, zero truncation) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
-                    1. Select Dept
+                    Department
                   </label>
                   <select
                     value={department}
@@ -1118,14 +1196,8 @@ export const ProductionEntryModule: React.FC<{
                       const dept = e.target.value as ProductionEntryRow['Department'];
                       setDepartment(dept);
                       setHasEditedForm(true);
-                      const firstMac = machineMaster.find(
-                        (m) =>
-                          String(m['Category/ Division'] || '').toUpperCase() ===
-                          String(dept).toUpperCase()
-                      );
-                      if (firstMac) setMachineId(firstMac['Machine ID']);
                     }}
-                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-semibold"
+                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-semibold text-slate-900"
                   >
                     {departmentOptions.map((d) => (
                       <option key={d} value={d}>
@@ -1137,7 +1209,7 @@ export const ProductionEntryModule: React.FC<{
 
                 <div>
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
-                    2. Choose Machine
+                    Machine Line
                   </label>
                   <select
                     value={machineId}
@@ -1145,7 +1217,7 @@ export const ProductionEntryModule: React.FC<{
                       setMachineId(e.target.value);
                       setHasEditedForm(true);
                     }}
-                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold"
+                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold text-slate-900"
                   >
                     {deptMachines.map((m) => (
                       <option key={m['Machine ID']} value={m['Machine ID']}>
@@ -1154,10 +1226,13 @@ export const ProductionEntryModule: React.FC<{
                     ))}
                   </select>
                 </div>
+              </div>
 
+              {/* Row 3: Lead Operator & Department-Matched Job Order */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
-                    3. Lead Operator
+                    Lead Operator
                   </label>
                   <select
                     value={operatorId}
@@ -1165,7 +1240,7 @@ export const ProductionEntryModule: React.FC<{
                       setOperatorId(e.target.value);
                       setHasEditedForm(true);
                     }}
-                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-medium"
+                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-900"
                   >
                     {deptOperators.map((op) => (
                       <option key={op['Employee ID']} value={op['Employee ID']}>
@@ -1174,32 +1249,79 @@ export const ProductionEntryModule: React.FC<{
                     ))}
                   </select>
                 </div>
-              </div>
 
-              {/* Row 3: Job Number & Scrap/Return Counters */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                <div className="sm:col-span-2">
+                <div>
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1">
                     Active Job Order *
                   </label>
                   <select
-                    value={jobNo}
+                    value={selectedJob?.doc_no || jobNo}
                     onChange={(e) => {
                       setJobNo(Number(e.target.value));
                       setHasEditedForm(true);
                     }}
                     className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold text-blue-900"
                   >
-                    {jobFalReport.map((j) => (
+                    {deptJobs.map((j) => (
                       <option key={j.doc_no} value={j.doc_no}>
                         #{j.doc_no} — {j.part_no} ({j.suppl || 'HOTPACK'})
                       </option>
                     ))}
                   </select>
                 </div>
+              </div>
 
+              {/* Row 4: Selected Job Summary + Aligned Scrap & Roll Return Inputs */}
+              {selectedJob && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div>
+                      <span className="text-[10px] text-slate-500 uppercase font-semibold block">
+                        Product Code
+                      </span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {selectedJob.part_no}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-500 uppercase font-semibold block">
+                        Brand / Supplier
+                      </span>
+                      <span className="font-semibold text-slate-800">
+                        {selectedJob.suppl || 'HOTPACK'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-500 uppercase font-semibold block">
+                        Order Plan Qty
+                      </span>
+                      <span className="font-mono font-bold text-blue-700">
+                        {Number(selectedJob.plan_qty || selectedJob.qty || 500).toLocaleString()}{' '}
+                        {selectedJob.unit}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-500 uppercase font-semibold block">
+                        Spec Recipe
+                      </span>
+                      <span className="font-mono text-slate-700">
+                        {specRecipe.micron_thickness}µm • {specRecipe.boxes_per_pallet} bx/plt
+                      </span>
+                    </div>
+                  </div>
+                  <div className="pt-1.5 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-slate-700 font-medium">{selectedJob.des}</span>
+                    <span className="px-2 py-0.5 rounded bg-blue-100/80 text-blue-800 font-mono text-[10px] font-bold">
+                      Dept: {inferJobDepartment(selectedJob)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Row 5: Aligned Single-Line Inputs for Scrap Qty & Roll Return */}
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1 truncate">
                     Scrap Qty (KG)
                   </label>
                   <input
@@ -1207,363 +1329,408 @@ export const ProductionEntryModule: React.FC<{
                     step="0.1"
                     value={scrapQty}
                     onChange={(e) => setScrapQty(e.target.value)}
-                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono font-semibold"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
-                    Balance Roll Return
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1 truncate">
+                    Roll Return (KG)
                   </label>
                   <input
                     type="number"
                     step="0.1"
                     value={balanceRollQty}
                     onChange={(e) => setBalanceRollQty(e.target.value)}
-                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg font-mono font-semibold"
                   />
                 </div>
               </div>
 
-              {selectedJob && (
-                <div className="grid grid-cols-4 gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs">
-                  <div>
-                    <span className="text-[10px] text-slate-400 uppercase block">Product Code</span>
-                    <span className="font-mono font-bold text-slate-900">{selectedJob.part_no}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 uppercase block">Brand / Suppl</span>
-                    <span className="font-semibold text-slate-800">{selectedJob.suppl || 'HOTPACK'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 uppercase block">Unit</span>
-                    <span className="font-mono font-bold text-blue-700">{selectedJob.unit}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 uppercase block">Spec Recipe</span>
-                    <span className="font-mono text-slate-700">
-                      {specRecipe.micron_thickness}µm • {specRecipe.boxes_per_pallet} bx/plt
-                    </span>
-                  </div>
-                  <div className="col-span-4 pt-1 border-t border-slate-200/60 text-slate-700 font-medium">
-                    {selectedJob.des}
-                  </div>
-                </div>
-              )}
-
-              {/* ================================================================= */}
-              {/* CHILD SUB-MODULE B: FINISHED GOODS PALLET OUTPUT (`production_fg_output`) */}
-              {/* ================================================================= */}
-              <div
-                data-testid="fg-pallet-subform"
-                className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200 space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-blue-950 flex items-center gap-1.5">
-                      <PackageCheck className="w-4 h-4 text-blue-600" />
-                      <span>2. Child Sub-Module B: FG Pallet Output (production_fg_output)</span>
-                    </span>
-                    <p className="text-[10px] text-slate-600">
-                      Log new pallets or continue an existing <code className="font-mono font-bold">OPEN_PARTIAL</code> pallet from the previous shift
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-blue-200">
-                    <button
-                      type="button"
-                      onClick={() => setPalletEntryMode('FRESH')}
-                      className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                        palletEntryMode === 'FRESH'
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      + New Pallet
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPalletEntryMode('CONTINUE_PARTIAL');
-                        if (openPartialPalletsForJob[0]) {
-                          setExistingPalletRef(
-                            openPartialPalletsForJob[0].pallet_id ||
-                              openPartialPalletsForJob[0].pallet_uid
-                          );
-                        }
-                      }}
-                      className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                        palletEntryMode === 'CONTINUE_PARTIAL'
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Continue OPEN_PARTIAL ({openPartialPalletsForJob.length})
-                    </button>
-                  </div>
-                </div>
-
-                {palletEntryMode === 'CONTINUE_PARTIAL' && (
-                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5">
-                    <label className="block text-[10px] font-bold uppercase text-amber-950">
-                      Select Existing OPEN_PARTIAL Pallet to Top Up (existing_pallet_ref)
-                    </label>
-                    <select
-                      value={existingPalletRef}
-                      onChange={(e) => setExistingPalletRef(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-amber-400 rounded font-mono font-semibold text-slate-900"
-                    >
-                      <option value="">-- Choose OPEN_PARTIAL Pallet --</option>
-                      {openPartialPalletsForJob.map((op) => (
-                        <option
-                          key={op.pallet_id || op.pallet_uid}
-                          value={op.pallet_id || op.pallet_uid}
-                        >
-                          {op.Pallet_No} ({op.pallet_id || op.pallet_uid}) — Job #{op['Job Number']} •{' '}
-                          {op['Product Code']} • Current Qty: {op.produced_qty} {op.Unit} (Boxes {op.Box_From}-{op.Box_To})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end">
-                  <div className="sm:col-span-3">
-                    <label className="block text-[10px] font-semibold uppercase text-slate-600 mb-1">
-                      {palletEntryMode === 'CONTINUE_PARTIAL' ? 'Top-Up Qty' : 'Produced Qty'} ({selectedJob?.unit || 'CTN'})
-                    </label>
-                    <input
-                      type="number"
-                      value={palletProducedQty}
-                      onChange={(e) => setPalletProducedQty(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono font-bold text-slate-900"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-semibold uppercase text-slate-600 mb-1">
-                      Box From
-                    </label>
-                    <input
-                      type="number"
-                      value={boxFrom}
-                      onChange={(e) => setBoxFrom(e.target.value)}
-                      className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-semibold uppercase text-slate-600 mb-1">
-                      Box To
-                    </label>
-                    <input
-                      type="number"
-                      value={boxTo}
-                      onChange={(e) => setBoxTo(e.target.value)}
-                      className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label className="block text-[10px] font-semibold uppercase text-slate-600 mb-1">
-                      Pallet Status
-                    </label>
-                    <select
-                      value={targetPalletStatus}
-                      onChange={(e) => setTargetPalletStatus(e.target.value as PalletStatus)}
-                      className={`w-full px-2 py-1.5 text-xs rounded-lg font-mono font-bold border ${
-                        targetPalletStatus === 'CLOSED_FULL'
-                          ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                          : 'bg-amber-50 text-amber-900 border-amber-300'
-                      }`}
-                    >
-                      <option value="CLOSED_FULL">CLOSED_FULL (Send to WMS)</option>
-                      <option value="OPEN_PARTIAL">OPEN_PARTIAL (Half Full)</option>
-                    </select>
-                  </div>
-
-                  <div className="col-span-2 sm:col-span-2">
-                    <button
-                      type="button"
-                      onClick={handleLogPalletOutput}
-                      className="w-full py-1.5 px-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1 cursor-pointer shadow-2xs"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Log Pallet</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* ================================================================= */}
-              {/* CHILD SUB-MODULE A: RAW MATERIAL CONSUMPTION (`production_rm_consumption`) */}
-              {/* ================================================================= */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    3. Child Sub-Module A: RM Consumption (WIP Batches)
-                  </span>
-                  <span className="text-xs font-mono font-bold text-blue-700">
-                    Total Used: {parentSummaries['Used Qty']} KGS
-                  </span>
-                </div>
-
-                <ScannerInput
-                  label="Scan Issued WIP Roll / Batch Barcode"
-                  value={rollScan}
-                  onChange={setRollScan}
-                  onScan={handleScanWipRoll}
-                  placeholder="Scan WIP Batch or Product Code..."
-                />
-
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                  <div className="sm:col-span-7">
-                    <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
-                      Available WIP Batch (RM_Available_Qty &gt; 0)
-                    </label>
-                    <select
-                      value={selectedWipUid}
-                      onChange={(e) => {
-                        setSelectedWipUid(e.target.value);
-                        const found = wip.find((r) => r.wip_uid === e.target.value);
-                        if (found) setConsumeQty(String(found.Balance_QTY));
-                      }}
-                      className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg font-mono"
-                    >
-                      <option value="">-- Select Active WIP Batch --</option>
-                      {availableWipRolls.map((r) => (
-                        <option key={r.wip_uid} value={r.wip_uid}>
-                          {r.PRODUCT_CODE} • {r.Brand || 'HOTPACK'} • Avail: {r.Balance_QTY}{' '}
-                          {r.UNIT} ({r.WIP_BIN || 'WIP'})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
-                      Consumed Qty
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={consumeQty}
-                      onChange={(e) => setConsumeQty(e.target.value)}
-                      className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg font-mono font-bold"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <button
-                      type="button"
-                      onClick={handleAddRoll}
-                      className="w-full py-2 px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Add RM
-                    </button>
-                  </div>
-                </div>
-
-                {childRolls.length > 0 && (
-                  <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
-                        <tr>
-                          <th className="py-1.5 px-2.5">FK (production_id)</th>
-                          <th className="py-1.5 px-2.5">RM Code</th>
-                          <th className="py-1.5 px-2.5">Brand</th>
-                          <th className="py-1.5 px-2.5 text-right">Avail</th>
-                          <th className="py-1.5 px-2.5 text-right">Consumed</th>
-                          <th className="py-1.5 px-2"></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {childRolls.map((c) => (
-                          <tr key={c.Used_RM_Batch}>
-                            <td className="py-1.5 px-2.5 font-mono text-[10px] text-blue-700">
-                              {c.production_id}
-                            </td>
-                            <td className="py-1.5 px-2.5 font-mono font-semibold text-slate-900">
-                              {c.RM_Product_Code}
-                            </td>
-                            <td className="py-1.5 px-2.5 text-slate-700">{c.Brand}</td>
-                            <td className="py-1.5 px-2.5 text-right font-mono text-slate-500">
-                              {c.RM_Available_Qty}
-                            </td>
-                            <td className="py-1.5 px-2.5 text-right font-mono font-bold text-slate-900">
-                              {c.RM_Consumed_Qty} {c.UNIT}
-                            </td>
-                            <td className="py-1.5 px-2 text-right">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setChildRolls((prev) =>
-                                    prev.filter(
-                                      (item) => item.Used_RM_Batch !== c.Used_RM_Batch
-                                    )
-                                  )
-                                }
-                                className="text-rose-500 hover:text-rose-700 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-
-              {/* ================================================================= */}
-              {/* CHILD SUB-MODULE C: DOWNTIME LOGS (`production_downtime_logs`)    */}
-              {/* ================================================================= */}
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-amber-600" />
-                    <span>4. Machine Downtime Log (BREAKDOWN_TIME: {totalDowntimeMinutes} mins)</span>
-                  </span>
-                </div>
-                <div className="grid grid-cols-12 gap-2 items-center">
-                  <select
-                    value={downtimeReason}
-                    onChange={(e) => setDowntimeReason(e.target.value)}
-                    className="col-span-6 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
-                  >
-                    <option value="ROLL CHANGEOVER">ROLL CHANGEOVER</option>
-                    <option value="BLADE / SLITTER REPLACEMENT">BLADE / SLITTER REPLACEMENT</option>
-                    <option value="DIE / MOLD CHANGE">DIE / MOLD CHANGE</option>
-                    <option value="ELECTRICAL / SENSOR FAULT">ELECTRICAL / SENSOR FAULT</option>
-                    <option value="QUALITY CALIBRATION">QUALITY CALIBRATION</option>
-                  </select>
-                  <input
-                    type="number"
-                    value={downtimeMins}
-                    onChange={(e) => setDowntimeMins(e.target.value)}
-                    placeholder="Mins"
-                    className="col-span-3 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono font-bold"
-                  />
+              {/* Segmented Execution Sub-Modules (Pallets / RM Rolls / Downtime) */}
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="bg-slate-100 p-1 border-b border-slate-200 grid grid-cols-3 gap-1">
                   <button
                     type="button"
-                    onClick={handleAddDowntime}
-                    className="col-span-3 py-1.5 px-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                    onClick={() => setActiveSubPanel('PALLETS')}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      activeSubPanel === 'PALLETS'
+                        ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/80'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
                   >
-                    + Log Mins
+                    <PackageCheck className="w-3.5 h-3.5" />
+                    <span>1. FG Pallet Output</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubPanel('RM')}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      activeSubPanel === 'RM'
+                        ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/80'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>2. RM Rolls ({childRolls.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubPanel('DOWNTIME')}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      activeSubPanel === 'DOWNTIME'
+                        ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/80'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>3. Downtime ({totalDowntimeMinutes}m)</span>
                   </button>
                 </div>
-                {downtimeLogs.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {downtimeLogs.map((d) => (
-                      <span
-                        key={d.downtime_id}
-                        className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-mono text-[10px]"
+
+                {/* Sub-Panel 1: FG Pallet Output */}
+                {activeSubPanel === 'PALLETS' && (
+                  <div
+                    data-testid="fg-pallet-subform"
+                    className="p-3.5 bg-blue-50/40 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-bold text-slate-900">
+                          Finished Goods Pallet Output
+                        </span>
+                        <p className="text-[11px] text-slate-600">
+                          Log a new pallet or top up an existing{' '}
+                          <span className="font-mono font-semibold text-amber-800">
+                            OPEN_PARTIAL
+                          </span>{' '}
+                          pallet from the previous shift
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-blue-200">
+                        <button
+                          type="button"
+                          onClick={() => setPalletEntryMode('FRESH')}
+                          className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                            palletEntryMode === 'FRESH'
+                              ? 'bg-blue-600 text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          + New Pallet
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPalletEntryMode('CONTINUE_PARTIAL');
+                            if (openPartialPalletsForJob[0]) {
+                              setExistingPalletRef(
+                                openPartialPalletsForJob[0].pallet_id ||
+                                  openPartialPalletsForJob[0].pallet_uid
+                              );
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                            palletEntryMode === 'CONTINUE_PARTIAL'
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Continue Partial ({openPartialPalletsForJob.length})
+                        </button>
+                      </div>
+                    </div>
+
+                    {palletEntryMode === 'CONTINUE_PARTIAL' && (
+                      <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5">
+                        <label className="block text-[10px] font-bold uppercase text-amber-950">
+                          Select Open Partial Pallet to Top Up
+                        </label>
+                        <select
+                          value={existingPalletRef}
+                          onChange={(e) => setExistingPalletRef(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-amber-400 rounded font-mono font-semibold text-slate-900"
+                        >
+                          <option value="">-- Choose OPEN_PARTIAL Pallet --</option>
+                          {openPartialPalletsForJob.map((op) => (
+                            <option
+                              key={op.pallet_id || op.pallet_uid}
+                              value={op.pallet_id || op.pallet_uid}
+                            >
+                              {op.Pallet_No} ({op.pallet_id || op.pallet_uid}) — Job #
+                              {op['Job Number']} • {op['Product Code']} • Current: {op.produced_qty}{' '}
+                              {op.Unit} (Boxes {op.Box_From}-{op.Box_To})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase text-slate-600 mb-1 truncate">
+                          {palletEntryMode === 'CONTINUE_PARTIAL' ? 'Top-Up Qty' : 'Pallet Qty'} (
+                          {selectedJob?.unit || 'CTN'})
+                        </label>
+                        <input
+                          type="number"
+                          value={palletProducedQty}
+                          onChange={(e) => setPalletProducedQty(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono font-bold text-slate-900"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase text-slate-600 mb-1 truncate">
+                          Box From
+                        </label>
+                        <input
+                          type="number"
+                          value={boxFrom}
+                          onChange={(e) => setBoxFrom(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase text-slate-600 mb-1 truncate">
+                          Box To
+                        </label>
+                        <input
+                          type="number"
+                          value={boxTo}
+                          onChange={(e) => setBoxTo(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase text-slate-600 mb-1 truncate">
+                          Pallet Status
+                        </label>
+                        <select
+                          value={targetPalletStatus}
+                          onChange={(e) =>
+                            setTargetPalletStatus(e.target.value as PalletStatus)
+                          }
+                          className={`w-full px-2 py-1.5 text-xs rounded-lg font-mono font-bold border ${
+                            targetPalletStatus === 'CLOSED_FULL'
+                              ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                              : 'bg-amber-50 text-amber-900 border-amber-300'
+                          }`}
+                        >
+                          <option value="CLOSED_FULL">CLOSED_FULL (To WMS)</option>
+                          <option value="OPEN_PARTIAL">OPEN_PARTIAL (Half Full)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleLogPalletOutput}
+                        className="py-1.5 px-3.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-2xs"
                       >
-                        {d.reason_code}: {d.duration_minutes}m ({d.timestamp})
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>
+                          {palletEntryMode === 'CONTINUE_PARTIAL'
+                            ? 'Save Partial Pallet Top-Up'
+                            : 'Log Pallet Output'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Sub-Panel 2: RM Roll Consumption */}
+                {activeSubPanel === 'RM' && (
+                  <div className="p-3.5 bg-slate-50/70 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800">
+                        Raw Material Roll Consumption (WIP Batches)
                       </span>
-                    ))}
+                      <span className="text-xs font-mono font-bold text-blue-700">
+                        Total Used: {parentSummaries['Used Qty']} KGS
+                      </span>
+                    </div>
+
+                    <ScannerInput
+                      label="Scan Issued WIP Roll / Batch Barcode"
+                      value={rollScan}
+                      onChange={setRollScan}
+                      onScan={handleScanWipRoll}
+                      placeholder="Scan WIP Batch or Product Code..."
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                      <div className="sm:col-span-7">
+                        <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
+                          Available WIP Batch
+                        </label>
+                        <select
+                          value={selectedWipUid}
+                          onChange={(e) => {
+                            setSelectedWipUid(e.target.value);
+                            const found = wip.find((r) => r.wip_uid === e.target.value);
+                            if (found) setConsumeQty(String(found.Balance_QTY));
+                          }}
+                          className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                        >
+                          <option value="">-- Select Active WIP Batch --</option>
+                          {availableWipRolls.map((r) => (
+                            <option key={r.wip_uid} value={r.wip_uid}>
+                              {r.PRODUCT_CODE} • {r.Brand || 'HOTPACK'} • Avail: {r.Balance_QTY}{' '}
+                              {r.UNIT} ({r.WIP_BIN || 'WIP'})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
+                          Consumed Qty
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={consumeQty}
+                          onChange={(e) => setConsumeQty(e.target.value)}
+                          className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg font-mono font-bold"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <button
+                          type="button"
+                          onClick={handleAddRoll}
+                          className="w-full py-2 px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Add RM
+                        </button>
+                      </div>
+                    </div>
+
+                    {childRolls.length > 0 && (
+                      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
+                            <tr>
+                              <th className="py-1.5 px-2.5">Session ID</th>
+                              <th className="py-1.5 px-2.5">RM Code</th>
+                              <th className="py-1.5 px-2.5">Brand</th>
+                              <th className="py-1.5 px-2.5 text-right">Avail</th>
+                              <th className="py-1.5 px-2.5 text-right">Consumed</th>
+                              <th className="py-1.5 px-2"></th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {childRolls.map((c) => (
+                              <tr key={c.Used_RM_Batch}>
+                                <td className="py-1.5 px-2.5 font-mono text-[10px] text-blue-700">
+                                  {c.production_id}
+                                </td>
+                                <td className="py-1.5 px-2.5 font-mono font-semibold text-slate-900">
+                                  {c.RM_Product_Code}
+                                </td>
+                                <td className="py-1.5 px-2.5 text-slate-700">{c.Brand}</td>
+                                <td className="py-1.5 px-2.5 text-right font-mono text-slate-500">
+                                  {c.RM_Available_Qty}
+                                </td>
+                                <td className="py-1.5 px-2.5 text-right font-mono font-bold text-slate-900">
+                                  {c.RM_Consumed_Qty} {c.UNIT}
+                                </td>
+                                <td className="py-1.5 px-2 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setChildRolls((prev) =>
+                                        prev.filter(
+                                          (item) => item.Used_RM_Batch !== c.Used_RM_Batch
+                                        )
+                                      )
+                                    }
+                                    className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Sub-Panel 3: Machine Downtime & Shift Remarks */}
+                {activeSubPanel === 'DOWNTIME' && (
+                  <div className="p-3.5 bg-slate-50/70 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800">
+                        Machine Downtime & Shift Handover Notes
+                      </span>
+                      <span className="text-xs font-mono font-bold text-amber-700">
+                        Total Downtime: {totalDowntimeMinutes} mins
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-12 gap-2 items-center">
+                      <select
+                        value={downtimeReason}
+                        onChange={(e) => setDowntimeReason(e.target.value)}
+                        className="col-span-6 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                      >
+                        <option value="ROLL CHANGEOVER">ROLL CHANGEOVER</option>
+                        <option value="BLADE / SLITTER REPLACEMENT">
+                          BLADE / SLITTER REPLACEMENT
+                        </option>
+                        <option value="DIE / MOLD CHANGE">DIE / MOLD CHANGE</option>
+                        <option value="ELECTRICAL / SENSOR FAULT">
+                          ELECTRICAL / SENSOR FAULT
+                        </option>
+                        <option value="QUALITY CALIBRATION">QUALITY CALIBRATION</option>
+                      </select>
+                      <input
+                        type="number"
+                        value={downtimeMins}
+                        onChange={(e) => setDowntimeMins(e.target.value)}
+                        placeholder="Mins"
+                        className="col-span-3 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono font-bold"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddDowntime}
+                        className="col-span-3 py-1.5 px-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                      >
+                        + Log Mins
+                      </button>
+                    </div>
+                    {downtimeLogs.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {downtimeLogs.map((d) => (
+                          <span
+                            key={d.downtime_id}
+                            className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-mono text-[10px]"
+                          >
+                            {d.reason_code}: {d.duration_minutes}m ({d.timestamp})
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-[10px] font-semibold uppercase text-slate-500 mb-1">
+                        Shift Handover / Supervisor Remarks
+                      </label>
+                      <input
+                        type="text"
+                        value={remarks}
+                        onChange={(e) => setRemarks(e.target.value)}
+                        placeholder="Optional shift notes or quality observations..."
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                      />
+                    </div>
                   </div>
                 )}
               </div>
@@ -1585,7 +1752,7 @@ export const ProductionEntryModule: React.FC<{
                   Department: department,
                   Machine: machineId,
                   Operator: operatorId,
-                  'Job Number': Number(jobNo),
+                  'Job Number': Number(selectedJob?.doc_no || jobNo),
                   'Product Code': selectedJob?.part_no,
                   Description: selectedJob?.des,
                   Unit: selectedJob?.unit || 'CTN',
@@ -1620,14 +1787,14 @@ export const ProductionEntryModule: React.FC<{
           </div>
         </div>
 
-        {/* Right 6 Columns: Live Inline Pallets Grid (`production_fg_output`), Production Runs Table, & Shift Chat Room */}
+        {/* Right 6 Columns: Live Inline Pallets Grid, Production Runs Table, & Shift Chat */}
         <div className="lg:col-span-6 flex flex-col gap-3">
-          <div className="bg-white rounded-xl border border-slate-200/80 p-2.5 flex items-center justify-between">
+          <div className="bg-white rounded-xl border border-slate-200/90 p-2 flex items-center justify-between">
             <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
               <button
                 type="button"
                 onClick={() => setRightPaneTab('PALLETS')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-colors ${
                   rightPaneTab === 'PALLETS'
                     ? 'bg-blue-600 text-white shadow-2xs'
                     : 'text-slate-700 hover:text-slate-900'
@@ -1638,18 +1805,18 @@ export const ProductionEntryModule: React.FC<{
               <button
                 type="button"
                 onClick={() => setRightPaneTab('RUNS')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-colors ${
                   rightPaneTab === 'RUNS'
                     ? 'bg-blue-600 text-white shadow-2xs'
                     : 'text-slate-700 hover:text-slate-900'
                 }`}
               >
-                Production Sessions ({productionEntries.length})
+                Production Runs ({productionEntries.length})
               </button>
               <button
                 type="button"
                 onClick={() => setRightPaneTab('CHAT')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer flex items-center gap-1 ${
+                className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer flex items-center gap-1 transition-colors ${
                   rightPaneTab === 'CHAT'
                     ? 'bg-blue-600 text-white shadow-2xs'
                     : 'text-slate-700 hover:text-slate-900'
@@ -1662,14 +1829,17 @@ export const ProductionEntryModule: React.FC<{
           </div>
 
           {rightPaneTab === 'PALLETS' && (
-            <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
+            <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col">
               <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Real-Time Finished Goods Pallets (production_fg_output)
+                    Finished Goods Pallets Ledger
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    Only <span className="font-mono font-bold text-emerald-700">CLOSED_FULL</span> pallets are visible to Warehouse FG Receipt. <span className="font-mono font-bold text-amber-700">OPEN_PARTIAL</span> pallets stay on the shop floor for shift continuation.
+                    Only <span className="font-mono font-bold text-emerald-700">CLOSED_FULL</span>{' '}
+                    pallets are eligible for Warehouse FG Receipt.{' '}
+                    <span className="font-mono font-bold text-amber-700">OPEN_PARTIAL</span> pallets
+                    remain on the floor for shift continuation.
                   </p>
                 </div>
               </div>
@@ -1678,14 +1848,12 @@ export const ProductionEntryModule: React.FC<{
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="bg-slate-100 text-slate-600 text-[10px] uppercase tracking-wider border-b border-slate-200">
                     <tr>
-                      <th className="py-2 px-2.5">Pallet ID / No</th>
+                      <th className="py-2 px-2.5 whitespace-nowrap">Pallet</th>
                       <th className="py-2 px-2.5">Job & Product</th>
-                      <th className="py-2 px-2.5">Boxes</th>
-                      <th className="py-2 px-2.5 text-right">Produced</th>
-                      <th className="py-2 px-2.5 text-right">Received</th>
-                      <th className="py-2 px-2.5">Pallet Status</th>
-                      <th className="py-2 px-2.5">WMS Intake</th>
-                      <th className="py-2 px-2.5 text-right">Action</th>
+                      <th className="py-2 px-2.5">Machine & Dept</th>
+                      <th className="py-2 px-2.5 text-right whitespace-nowrap">Produced / Recv</th>
+                      <th className="py-2 px-2.5 whitespace-nowrap">Status</th>
+                      <th className="py-2 px-2.5 text-right whitespace-nowrap">WMS Intake</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1699,36 +1867,46 @@ export const ProductionEntryModule: React.FC<{
                             plt.is_shift_contribution_only
                               ? 'bg-slate-50/70 text-slate-500'
                               : isPartial
-                              ? 'bg-amber-50/40 hover:bg-amber-50/70'
-                              : 'hover:bg-slate-50'
+                                ? 'bg-amber-50/40 hover:bg-amber-50/70'
+                                : 'hover:bg-slate-50'
                           }
                         >
-                          <td className="py-2 px-2.5">
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
                             <div className="font-mono font-bold text-slate-900">
-                              {plt.Pallet_No}
+                              {plt.Pallet_No}{' '}
+                              <span className="text-[10px] font-normal text-slate-500">
+                                (Bx {plt.Box_From}–{plt.Box_To})
+                              </span>
                             </div>
                             <div className="font-mono text-[10px] text-slate-500">
                               {plt.pallet_id || plt.pallet_uid}
                             </div>
                           </td>
-                          <td className="py-2 px-2.5">
-                            <div className="font-mono font-bold text-blue-700">
+                          <td className="py-2.5 px-2.5">
+                            <div className="font-mono font-bold text-blue-700 whitespace-nowrap">
                               #{plt['Job Number']} • {plt['Product Code']}
                             </div>
-                            <div className="text-[10px] text-slate-500 truncate max-w-[170px]">
+                            <div className="text-[10px] text-slate-500 truncate max-w-[145px]">
                               {plt.Brand} — {plt.Description}
                             </div>
                           </td>
-                          <td className="py-2 px-2.5 font-mono text-slate-700">
-                            {plt.Box_From}–{plt.Box_To}
+                          <td className="py-2.5 px-2.5">
+                            <div className="font-mono font-semibold text-slate-800 text-[11px] whitespace-nowrap">
+                              {plt.Machine}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate max-w-[115px]">
+                              {plt.Department}
+                            </div>
                           </td>
-                          <td className="py-2 px-2.5 font-mono font-bold text-right text-slate-900">
-                            {Number(plt.produced_qty).toLocaleString()} {plt.Unit}
+                          <td className="py-2.5 px-2.5 font-mono text-right whitespace-nowrap">
+                            <div className="font-bold text-slate-900">
+                              {Number(plt.produced_qty).toLocaleString()} {plt.Unit}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              Recv: {Number(plt.received_qty).toLocaleString()} {plt.Unit}
+                            </div>
                           </td>
-                          <td className="py-2 px-2.5 font-mono text-right text-slate-700">
-                            {Number(plt.received_qty).toLocaleString()} {plt.Unit}
-                          </td>
-                          <td className="py-2 px-2.5">
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
                             <span
                               className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold border ${
                                 isPartial
@@ -1739,21 +1917,8 @@ export const ProductionEntryModule: React.FC<{
                               {pStatus}
                             </span>
                           </td>
-                          <td className="py-2 px-2.5">
-                            <span
-                              className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ${
-                                plt.receipt_status === 'RECEIVED'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : plt.receipt_status === 'PARTIAL'
-                                  ? 'bg-blue-50 text-blue-700'
-                                  : 'bg-slate-100 text-slate-700'
-                              }`}
-                            >
-                              {plt.is_shift_contribution_only ? 'SHIFT-CREDIT' : plt.receipt_status}
-                            </span>
-                          </td>
-                          <td className="py-2 px-2.5 text-right">
-                            {isPartial && !plt.is_shift_contribution_only && (
+                          <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                            {isPartial && !plt.is_shift_contribution_only ? (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1765,6 +1930,20 @@ export const ProductionEntryModule: React.FC<{
                               >
                                 Close Full →
                               </button>
+                            ) : (
+                              <span
+                                className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ${
+                                  plt.receipt_status === 'RECEIVED'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : plt.receipt_status === 'PARTIAL'
+                                      ? 'bg-blue-50 text-blue-700'
+                                      : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {plt.is_shift_contribution_only
+                                  ? 'SHIFT-CREDIT'
+                                  : plt.receipt_status}
+                              </span>
                             )}
                           </td>
                         </tr>
@@ -1816,14 +1995,15 @@ export const ProductionEntryModule: React.FC<{
           )}
 
           {rightPaneTab === 'CHAT' && (
-            <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-4 space-y-3">
+            <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Shop-Floor & Warehouse Shift Communication (chat_messages)
+                    Shop-Floor & Warehouse Shift Communication
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    Tag active <code className="font-mono">#job_no</code> and <code className="font-mono">@pallet_id</code> for shift handovers and forklift intake alerts
+                    Coordinate active jobs and pallet handovers between Machine Operators and
+                    Warehouse FG Receipt
                   </p>
                 </div>
               </div>
@@ -1856,7 +2036,7 @@ export const ProductionEntryModule: React.FC<{
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder={`Message floor regarding Job #${jobNo}...`}
+                  placeholder={`Message floor regarding Job #${selectedJob?.doc_no || jobNo}...`}
                   className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg"
                 />
                 <button
@@ -1869,7 +2049,7 @@ export const ProductionEntryModule: React.FC<{
                         sender: `${operatorId} (${shift})`,
                         role: 'OPERATOR',
                         dept: String(department),
-                        jobTag: `#${jobNo}`,
+                        jobTag: `#${selectedJob?.doc_no || jobNo}`,
                         palletTag: currentJobPallets[0]?.pallet_uid || 'PLT-NEW',
                         text: chatInput.trim(),
                         time: new Date().toLocaleTimeString([], {

@@ -55,11 +55,36 @@ interface SyncedTableProps {
 }
 
 const WIDTH_CLASS_MAP: Record<string, string> = {
-  sm: 'w-24 min-w-[90px] max-w-[130px]',
-  md: 'min-w-[130px] max-w-[240px]',
-  lg: 'min-w-[220px] max-w-[380px]',
+  sm: 'w-20 min-w-[72px] max-w-[120px]',
+  md: 'min-w-[92px] max-w-[200px]',
+  lg: 'min-w-[180px] max-w-[340px]',
   auto: 'w-auto',
 };
+
+function isQuantitativeColumn(colName: string, dataType?: AppDataType): boolean {
+  const lower = colName.toLowerCase().trim();
+  if (
+    lower.includes('job') ||
+    lower.includes('id') ||
+    lower.includes('doc_no') ||
+    lower.includes('batch') ||
+    lower.includes('barcode') ||
+    lower.includes('po_no') ||
+    lower.includes('box_from') ||
+    lower.includes('box_to') ||
+    lower.includes('pallet')
+  ) {
+    return false;
+  }
+  return (
+    lower.includes('qty') ||
+    lower.includes('balance') ||
+    lower === 'packing' ||
+    dataType === 'Decimal' ||
+    dataType === 'Integer' ||
+    dataType === 'Currency'
+  );
+}
 
 export const SyncedTable: React.FC<SyncedTableProps> = ({
   tableName,
@@ -208,19 +233,12 @@ export const SyncedTable: React.FC<SyncedTableProps> = ({
         })
         .map((colName): SyncedColumnDef => {
           const schemaCol = colMap.get(colName.toLowerCase());
-          const lower = colName.toLowerCase();
           const label = resolveColumnDisplayLabel(
             tableName,
             colName,
             platformMeta.app_column_configs
           );
-          const isNumeric =
-            lower.includes('qty') ||
-            lower.includes('balance') ||
-            lower === 'packing' ||
-            schemaCol?.data_type === 'Decimal' ||
-            schemaCol?.data_type === 'Integer' ||
-            schemaCol?.data_type === 'Currency';
+          const isNumeric = isQuantitativeColumn(colName, schemaCol?.data_type);
           const viewWidth = matchedView.column_widths?.[colName];
           return {
             key: colName,
@@ -249,14 +267,7 @@ export const SyncedTable: React.FC<SyncedTableProps> = ({
         )
         .map((schemaCol): SyncedColumnDef => {
           const colName = schemaCol.column_name;
-          const lower = colName.toLowerCase();
-          const isNumeric =
-            lower.includes('qty') ||
-            lower.includes('balance') ||
-            lower === 'packing' ||
-            schemaCol.data_type === 'Decimal' ||
-            schemaCol.data_type === 'Integer' ||
-            schemaCol.data_type === 'Currency';
+          const isNumeric = isQuantitativeColumn(colName, schemaCol.data_type);
           return {
             key: colName,
             label: resolveColumnDisplayLabel(

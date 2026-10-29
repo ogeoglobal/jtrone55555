@@ -681,7 +681,7 @@ const DynamicFrontendViewRunner: React.FC<{
   );
 };
 
-const WORKSPACE_PREFS_STORAGE_KEY = 'jtrone6_workspace_prefs_v1';
+const WORKSPACE_PREFS_STORAGE_KEY = 'jtrone6_workspace_prefs_v2';
 
 function ErpWorkspaceInner({
   studioTarget,
@@ -706,9 +706,17 @@ function ErpWorkspaceInner({
       if (saved) {
         const parsed = JSON.parse(saved);
         const init = createInitialWorkspaceState('find-product');
+        const filteredSavedTabs = Array.isArray(parsed.tabs)
+          ? parsed.tabs.filter(
+              (t: any) =>
+                String(t.label || '').toLowerCase() !== 'date' &&
+                String(t.tableName || '').toLowerCase() !== 'date' &&
+                !String(t.moduleKey || '').toLowerCase().includes('view-date')
+            )
+          : [];
         const restoredTabs =
-          Array.isArray(parsed.tabs) && parsed.tabs.length > 0
-            ? parsed.tabs.map((t: any) => ({ ...t, isDirty: false }))
+          filteredSavedTabs.length > 0
+            ? filteredSavedTabs.map((t: any) => ({ ...t, isDirty: false }))
             : init.tabs;
         const validActiveId = restoredTabs.some(
           (t: any) => t.tabId === parsed.activeTabId
@@ -875,7 +883,7 @@ function ErpWorkspaceInner({
     fetch('/api/metadata')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data && Array.isArray(data.app_table_configs) && (data.version ?? 0) >= 10) {
+        if (data && Array.isArray(data.app_table_configs) && (data.version ?? 0) >= 20) {
           savePlatformMetadata(data);
         }
       })
@@ -903,6 +911,12 @@ function ErpWorkspaceInner({
     const customViews: NavItem[] = [];
 
     (platformMeta.app_view_configs || []).forEach((vw) => {
+      if (
+        String(vw.view_name || '').toLowerCase() === 'date' ||
+        String(vw.table_name || '').toLowerCase() === 'date'
+      ) {
+        return;
+      }
       if (vw.target_dashboard_id) {
         const normKey = vw.target_dashboard_id.replace(/_/g, '-').toLowerCase();
         viewByDashboard.set(normKey, vw);

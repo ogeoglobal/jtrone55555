@@ -116,17 +116,16 @@ export const supabase: SupabaseClient | null = isRealSupabaseConfigured
     })
   : null;
 
-const STORAGE_KEY = 'jtrone6_lite_erp_state_v5';
-const PLATFORM_META_STORAGE_KEY = 'jtrone5_platform_metadata_v10';
+const STORAGE_KEY = 'jtrone6_lite_erp_state_v6';
+const PLATFORM_META_STORAGE_KEY = 'jtrone5_platform_metadata_v11';
 
 function loadPlatformMetadata(): PlatformMetadataBundle {
   try {
     const raw =
-      localStorage.getItem(PLATFORM_META_STORAGE_KEY) ||
-      localStorage.getItem('jtrone5_platform_metadata_v2');
+      localStorage.getItem(PLATFORM_META_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as PlatformMetadataBundle;
-      if (parsed && parsed.version >= 10 && Array.isArray(parsed.app_table_configs)) {
+      if (parsed && parsed.version >= 20 && Array.isArray(parsed.app_table_configs)) {
         return parsed;
       }
     }
@@ -1562,8 +1561,84 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ),
           productionEntries: mergeRowsByPk<ProductionEntryRow>(
             hasLiveSb('production_entry') ? [] : prev.productionEntries,
-            incomingProdEntry,
-            'ID'
+            incomingProdEntry.filter((r) => {
+              const code = String(r['Product Code'] || r.product_code || '').trim().toLowerCase();
+              const desc = String(r.Description || r.description || '').trim().toLowerCase();
+              return code !== 'abcd' && !desc.includes('isofjslkfj');
+            }),
+            'ID',
+            (r, idx) => {
+              const id = String(
+                r.ID || r.production_id || r.job_entry_uid || `PROD-${4001 + idx}`
+              ).trim();
+              const code = String(r['Product Code'] || r.product_code || 'PB-SOS-1215').trim();
+              const rawBrand = String(r.Brand || r['RM Supplier'] || r.brand || '').trim();
+              const brand =
+                !rawBrand || rawBrand.toUpperCase() === 'NONE' || rawBrand.toUpperCase() === 'NULL'
+                  ? 'HOTPACK'
+                  : rawBrand;
+              const codeUp = code.toUpperCase();
+              const inferredDept =
+                codeUp.startsWith('AF') ||
+                codeUp.startsWith('ALU') ||
+                codeUp.startsWith('CLF') ||
+                codeUp.startsWith('MC')
+                  ? 'ALUMINIUM & CLING FILM'
+                  : codeUp.startsWith('STR')
+                    ? 'STRAW'
+                    : codeUp.startsWith('CP')
+                      ? 'THERMOFORMING'
+                      : 'PAPER BAG';
+              const dept = (r.Department || r.department || inferredDept) as ProductionEntryRow['Department'];
+              const defaultMac =
+                dept === 'ALUMINIUM & CLING FILM'
+                  ? 'CFJS02'
+                  : dept === 'STRAW'
+                    ? 'STCRDT02'
+                    : dept === 'THERMOFORMING'
+                      ? 'MC-TF-01'
+                      : 'PM15210042';
+              const machine = String(r.Machine || r.machine || defaultMac);
+              const rawShift = String(r.SHIFT || r.shift || 'DAY 🌞').toUpperCase();
+              const shift: ProductionEntryRow['SHIFT'] = rawShift.includes('NIGHT')
+                ? 'NIGHT 🌜'
+                : 'DAY 🌞';
+              const qty = Number(r.Qty ?? r.TOTAL_PRODUCED_QTY ?? r.produced_qty ?? 150) || 150;
+              const usedQty = Number(r['Used Qty'] ?? r.used_qty ?? Math.round(qty * 1.05));
+              const jobNum = Number(
+                r['Job Number'] ||
+                  r.job_no ||
+                  (dept === 'ALUMINIUM & CLING FILM' ? 180657 : 2604101)
+              );
+              const rawStatus = String(r.Status || r.status || 'RUNNING').toUpperCase();
+              const status: ProductionEntryRow['Status'] =
+                rawStatus === 'COMPLETED' || rawStatus === 'HOLD' ? rawStatus : 'RUNNING';
+              return {
+                ...r,
+                ID: id,
+                production_id: id,
+                job_entry_uid: id,
+                'Production Date': String(
+                  r['Production Date'] ||
+                    (r.Timestamp ? String(r.Timestamp).slice(0, 10) : '2026-10-28')
+                ),
+                Timestamp: String(r.Timestamp || new Date().toISOString()),
+                Status: status,
+                SHIFT: shift,
+                Department: dept,
+                Machine: machine,
+                Operator: String(r.Operator || r.operator || 'HPD20394'),
+                'Job Number': jobNum,
+                'Product Code': code,
+                Brand: brand,
+                'RM Supplier': brand,
+                Description: String(r.Description || r.description || code),
+                Unit: String(r.Unit || r.unit || 'CTN'),
+                Qty: qty,
+                TOTAL_PRODUCED_QTY: qty,
+                'Used Qty': usedQty,
+              } as unknown as ProductionEntryRow;
+            }
           ),
           productionRmConsumptions: mergeRowsByPk<ProductionRmConsumptionRow>(
             hasLiveSb('production_rm_consumption') ? [] : prev.productionRmConsumptions,

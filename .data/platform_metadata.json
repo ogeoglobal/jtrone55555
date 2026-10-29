@@ -1,6 +1,6 @@
 {
-  "version": 19,
-  "updated_at": "2026-10-29T11:45:31.343Z",
+  "version": 20,
+  "updated_at": "2026-10-29T12:44:29.066Z",
   "app_modules": [
     {
       "module_id": "WMS",
@@ -5949,12 +5949,13 @@
       "view_type": "Table",
       "target_dashboard_id": "find_product",
       "visible_columns": [
+        "BIN",
+        "Batch_No",
         "PRODUCT_CODE",
         "Brand",
         "Description",
-        "UNIT",
         "Balance_QTY",
-        "Supplier_Ref"
+        "UNIT"
       ],
       "sort_column": "Timestamp",
       "sort_direction": "DESC",
@@ -5972,11 +5973,12 @@
       "view_type": "Form",
       "target_dashboard_id": "fg_dispatch",
       "visible_columns": [
+        "loading_ref",
         "Product Code",
         "Brand",
         "Description",
-        "Unit",
-        "QTY"
+        "QTY",
+        "Unit"
       ],
       "sort_direction": "DESC",
       "page_size": 25,
@@ -5991,11 +5993,13 @@
       "view_type": "Form",
       "target_dashboard_id": "fg_receipt",
       "visible_columns": [
+        "Pallet No#",
+        "Job Number",
         "Product Code",
         "Brand",
-        "Description",
+        "Qty",
         "Unit",
-        "Qty"
+        "USER"
       ],
       "sort_direction": "DESC",
       "page_size": 25,
@@ -6010,13 +6014,13 @@
       "view_type": "Form",
       "target_dashboard_id": "bin_transfer",
       "visible_columns": [
+        "Transfer_Type",
         "Product Code",
         "Brand",
-        "Description",
-        "Unit",
+        "To_Bin",
         "Transfer_QTY",
-        "Dock_Gate",
-        "Gate_No"
+        "Unit",
+        "Userstamp"
       ],
       "sort_direction": "DESC",
       "page_size": 25,
@@ -6031,11 +6035,13 @@
       "view_type": "Form",
       "target_dashboard_id": "material_issue",
       "visible_columns": [
+        "Transaction_Type",
+        "Batch No",
         "Product Code",
         "Brand",
-        "Description",
+        "QTY",
         "Unit",
-        "QTY"
+        "To_WIP_Bin"
       ],
       "sort_direction": "DESC",
       "page_size": 25,
@@ -6050,11 +6056,14 @@
       "view_type": "Form",
       "target_dashboard_id": "wip_transfer",
       "visible_columns": [
+        "WIP_BIN",
+        "Batch_No",
         "PRODUCT_CODE",
         "Brand",
-        "Description",
-        "UNIT",
-        "Balance_QTY"
+        "QTY_IN",
+        "Consumed_QTY",
+        "Balance_QTY",
+        "UNIT"
       ],
       "sort_direction": "DESC",
       "page_size": 25,
@@ -6069,12 +6078,13 @@
       "view_type": "Form",
       "target_dashboard_id": "stock_receipt",
       "visible_columns": [
+        "BIN",
+        "Batch_No",
         "PRODUCT_CODE",
         "Brand",
         "Description",
-        "UNIT",
         "Balance_QTY",
-        "Supplier_Ref"
+        "UNIT"
       ],
       "sort_direction": "DESC",
       "page_size": 25,
@@ -6089,11 +6099,15 @@
       "view_type": "Form",
       "target_dashboard_id": "production_entry",
       "visible_columns": [
+        "Job Number",
+        "Department",
+        "Machine",
+        "SHIFT",
         "Product Code",
         "Brand",
-        "Description",
+        "Qty",
         "Unit",
-        "Qty"
+        "Used Qty"
       ],
       "sort_direction": "DESC",
       "page_size": 25,
@@ -6108,11 +6122,15 @@
       "view_type": "Table",
       "target_dashboard_id": "production_summary",
       "visible_columns": [
+        "Job Number",
+        "Department",
+        "Machine",
+        "SHIFT",
         "Product Code",
         "Brand",
-        "Description",
+        "Qty",
         "Unit",
-        "Qty"
+        "Used Qty"
       ],
       "sort_direction": "DESC",
       "page_size": 30,
@@ -6127,11 +6145,14 @@
       "view_type": "Table",
       "target_dashboard_id": "mismatch_report",
       "visible_columns": [
+        "Job Number",
+        "Department",
+        "Machine",
         "Product Code",
         "Brand",
-        "Description",
-        "Unit",
-        "Qty"
+        "Qty",
+        "Used Qty",
+        "Unit"
       ],
       "sort_direction": "DESC",
       "page_size": 25,
@@ -6146,28 +6167,13 @@
       "view_type": "Form",
       "target_dashboard_id": "qc_spec",
       "visible_columns": [
+        "JOB ID",
+        "DEPARTMENT",
         "PRODUCT CODE",
         "PAPER SUPPLIER",
         "PRODUCT DESCRIPTION",
         "PACKING"
       ],
-      "sort_direction": "DESC",
-      "page_size": 25,
-      "enable_search": true,
-      "row_actions": []
-    },
-    {
-      "view_id": "VIEW-date-1793071534032",
-      "view_name": "date",
-      "table_name": "date",
-      "module_id": "WMS",
-      "view_type": "Table",
-      "visible_columns": [
-        "date_id",
-        "Shift",
-        "Fiscal_Period"
-      ],
-      "sort_column": "date_id",
       "sort_direction": "DESC",
       "page_size": 25,
       "enable_search": true,

@@ -1235,7 +1235,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'WMS',
     view_type: 'Table',
     target_dashboard_id: 'find_product',
-    visible_columns: ['PRODUCT_CODE', 'Brand', 'Description', 'UNIT', 'Balance_QTY'],
+    visible_columns: ['BIN', 'Batch_No', 'PRODUCT_CODE', 'Brand', 'Description', 'Balance_QTY', 'UNIT'],
     sort_column: 'Timestamp',
     sort_direction: 'DESC',
     filter_expression: '[Balance_QTY] > 0',
@@ -1250,7 +1250,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'WMS',
     view_type: 'Form',
     target_dashboard_id: 'fg_dispatch',
-    visible_columns: ['Product Code', 'Brand', 'Description', 'Unit', 'QTY'],
+    visible_columns: ['loading_ref', 'Product Code', 'Brand', 'Description', 'QTY', 'Unit'],
     sort_direction: 'DESC',
     page_size: 25,
     enable_search: true,
@@ -1263,7 +1263,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'WMS',
     view_type: 'Form',
     target_dashboard_id: 'fg_receipt',
-    visible_columns: ['Product Code', 'Brand', 'Description', 'Unit', 'Qty'],
+    visible_columns: ['Pallet No#', 'Job Number', 'Product Code', 'Brand', 'Qty', 'Unit', 'USER'],
     sort_direction: 'DESC',
     page_size: 25,
     enable_search: true,
@@ -1276,7 +1276,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'WMS',
     view_type: 'Form',
     target_dashboard_id: 'bin_transfer',
-    visible_columns: ['Product Code', 'Brand', 'Description', 'Unit', 'Transfer_QTY'],
+    visible_columns: ['Transfer_Type', 'Product Code', 'Brand', 'To_Bin', 'Transfer_QTY', 'Unit', 'Userstamp'],
     sort_direction: 'DESC',
     page_size: 25,
     enable_search: true,
@@ -1289,7 +1289,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'INVENTORY',
     view_type: 'Form',
     target_dashboard_id: 'material_issue',
-    visible_columns: ['Product Code', 'Brand', 'Description', 'Unit', 'QTY'],
+    visible_columns: ['Transaction_Type', 'Batch No', 'Product Code', 'Brand', 'QTY', 'Unit', 'To_WIP_Bin'],
     sort_direction: 'DESC',
     page_size: 25,
     enable_search: false,
@@ -1302,7 +1302,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'INVENTORY',
     view_type: 'Form',
     target_dashboard_id: 'wip_transfer',
-    visible_columns: ['PRODUCT_CODE', 'Brand', 'Description', 'UNIT', 'Balance_QTY'],
+    visible_columns: ['WIP_BIN', 'Batch_No', 'PRODUCT_CODE', 'Brand', 'QTY_IN', 'Consumed_QTY', 'Balance_QTY', 'UNIT'],
     sort_direction: 'DESC',
     page_size: 25,
     enable_search: true,
@@ -1315,7 +1315,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'INVENTORY',
     view_type: 'Form',
     target_dashboard_id: 'stock_receipt',
-    visible_columns: ['PRODUCT_CODE', 'Brand', 'Description', 'UNIT', 'Balance_QTY'],
+    visible_columns: ['BIN', 'Batch_No', 'PRODUCT_CODE', 'Brand', 'Description', 'Balance_QTY', 'UNIT'],
     sort_direction: 'DESC',
     page_size: 25,
     enable_search: true,
@@ -1328,7 +1328,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'PRODUCTION',
     view_type: 'Form',
     target_dashboard_id: 'production_entry',
-    visible_columns: ['Product Code', 'Brand', 'Description', 'Unit', 'Qty'],
+    visible_columns: ['Job Number', 'Department', 'Machine', 'SHIFT', 'Product Code', 'Brand', 'Qty', 'Unit', 'Used Qty'],
     sort_direction: 'DESC',
     page_size: 25,
     enable_search: true,
@@ -1341,7 +1341,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'PRODUCTION',
     view_type: 'Table',
     target_dashboard_id: 'production_summary',
-    visible_columns: ['Product Code', 'Brand', 'Description', 'Unit', 'Qty'],
+    visible_columns: ['Job Number', 'Department', 'Machine', 'SHIFT', 'Product Code', 'Brand', 'Qty', 'Unit', 'Used Qty'],
     sort_direction: 'DESC',
     page_size: 30,
     enable_search: true,
@@ -1354,7 +1354,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'PRODUCTION',
     view_type: 'Table',
     target_dashboard_id: 'mismatch_report',
-    visible_columns: ['Product Code', 'Brand', 'Description', 'Unit', 'Qty'],
+    visible_columns: ['Job Number', 'Department', 'Machine', 'Product Code', 'Brand', 'Qty', 'Used Qty', 'Unit'],
     sort_direction: 'DESC',
     page_size: 25,
     enable_search: true,
@@ -1367,7 +1367,7 @@ export const INITIAL_VIEW_CONFIGS: AppViewConfigRecord[] = [
     module_id: 'QC',
     view_type: 'Form',
     target_dashboard_id: 'qc_spec',
-    visible_columns: ['PRODUCT CODE', 'PAPER SUPPLIER', 'PRODUCT DESCRIPTION', 'PACKING'],
+    visible_columns: ['JOB ID', 'DEPARTMENT', 'PRODUCT CODE', 'PAPER SUPPLIER', 'PRODUCT DESCRIPTION', 'PACKING'],
     sort_direction: 'DESC',
     page_size: 25,
     enable_search: true,
@@ -1658,7 +1658,7 @@ DROP TABLE IF EXISTS public.app_modules;`,
   },
 ];
 
-const PLATFORM_METADATA_STORAGE_KEY = 'jtrone5_platform_metadata_v10';
+const PLATFORM_METADATA_STORAGE_KEY = 'jtrone5_platform_metadata_v11';
 
 export function savePlatformMetadata(bundle: PlatformMetadataBundle): void {
   try {
@@ -1676,7 +1676,7 @@ export function getInitialPlatformMetadata(): PlatformMetadataBundle {
       const raw = window.localStorage.getItem(PLATFORM_METADATA_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.app_table_configs) && (parsed.version ?? 0) >= 10) {
+        if (parsed && Array.isArray(parsed.app_table_configs) && (parsed.version ?? 0) >= 20) {
           return parsed;
         }
       }
@@ -1685,7 +1685,7 @@ export function getInitialPlatformMetadata(): PlatformMetadataBundle {
     // Fallback to initial defaults
   }
   return {
-    version: 10,
+    version: 20,
     updated_at: new Date().toISOString(),
     app_modules: INITIAL_MODULES,
     app_table_configs: INITIAL_TABLE_CONFIGS,
